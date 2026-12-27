@@ -61,6 +61,15 @@ AD_NETWORK_HOSTS = frozenset({
     "quge5.com", "uplcm.com", "moutsamsamin.com",
     "disorderstatus.ru", "kardmanav.com", "srvtrck.com",
     "paxoben.com", "geviphone.com", "clcktrck.me",
+    # v0.12.117 — more Monetag/PropellerAds rotating hosts
+    "rimkitpu.com", "jelliatme.com", "toglazmoxu.com",
+    "bxsx.com", "vzlx11.com", "addyrat.com", "trkbbq.com",
+    "sync.monetag.com", "sync.propellerads.com",
+    "ck.monetag.com", "track.propellerads.com",
+    "a-ads.com", "monopush.net", "ad-maven.com",
+    "revcpm.com", "onemobileads.com", "mkt-aviation.com",
+    "ynotads.com", "hvtxt.com", "gbyszu.com",
+    "hqwindowshost.com", "vulptexulf.com",
     # HilltopAds
     "hilltopads.net", "sprintservesrv.com",
     # AdMaven / AdCash / common popunder networks
@@ -95,11 +104,13 @@ async def install(context, mode: str = "balanced",
                   allow_hosts: Iterable[str] | None = None) -> None:
     """Attach the blocker to a BrowserContext. Idempotent on repeated calls
     for the same context — Playwright deduplicates routes internally.
-    v0.12.97: ALWAYS passes-through ad network + analytics domains so
-    publisher ad slots actually fill. Scripts are NEVER blocked in any
-    mode (they're not in any MODES set) which is correct, but the
-    IMAGES served BY ad networks were being stubbed to 1x1 PNG — now
-    they pass through intact."""
+
+    v0.12.117: Ad-script-origin pass-through. If a request is initiated
+    BY a page that was loaded from an ad network (initiator), we trust
+    the whole request chain — ad networks frequently redirect to fresh
+    rotating hosts not in our static allowlist. Also log what we
+    block that might be an ad to help chef debug missing ads.
+    """
     blocked = MODES.get(mode, MODES["balanced"])
     if not blocked:
         return
@@ -116,16 +127,57 @@ async def install(context, mode: str = "balanced",
                 await route.continue_()
                 return
 
-            # 2. Always allow the target host (full assets)
+            # 2. v0.12.117 — ad-script-origin pass-through.
+            # If this request was triggered by a frame or sub-resource
+            # loaded from an ad network, trust its entire request chain.
+            # Catches rotating hosts not in our static allowlist.
+            try:
+                frame = req.frame
+                if frame:
+                    frame_host = urlparse(frame.url).hostname or ""
+                    if _is_ad_network(frame_host):
+                        await route.continue_()
+                        return
+                initiator_header = (
+                    req.headers.get("referer")
+                    or req.headers.get("Referer")
+                    or ""
+                )
+                if initiator_header:
+                    ref_host = urlparse(initiator_header).hostname or ""
+                    if _is_ad_network(ref_host):
+                        await route.continue_()
+                        return
+            except Exception:
+                pass
+
+            # 3. Always allow the target host (full assets)
             if allow_set:
                 if any(host.endswith(h) for h in allow_set):
                     await route.continue_()
                     return
 
             if req.resource_type in blocked:
+                # v0.12.117 — diagnostic: if the URL path LOOKS like an
+                # ad (common Monetag / Adsterra URL patterns), log it so
+                # chef can see which host should be added to allowlist.
+                try:
+                    path = (urlparse(req.url).path or "").lower()
+                    ad_hints = ("/tag.min.js", "/88/", "/4/", "/invoke.js",
+                                "/sw-check-permissions", "/show.js",
+                                "/ntfc.js", "/ads", "/zone", "/popu")
+                    if any(h in path for h in ad_hints) or \
+                       any(h in host for h in ("ads", "pop", "track",
+                                                "ad.")):
+                        log.info(
+                            "resource_blocker: candidate ad host "
+                            "blocked — host=%s path=%s type=%s. "
+                            "Add to AD_NETWORK_HOSTS if confirmed.",
+                            host, path[:80], req.resource_type,
+                        )
+                except Exception:
+                    pass
                 if req.resource_type == "image":
-                    # Serve a 1x1 PNG so images still exist in the DOM but
-                    # occupy zero decode memory.
                     await route.fulfill(status=200, content_type="image/png",
                                          body=_PIXEL)
                 else:
