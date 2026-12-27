@@ -39,15 +39,15 @@ def test_block_detector_catches_sorry_url():
     assert any("/sorry/" in f for f in _BLOCK_URL_FRAGMENTS)
 
 
-def test_mobile_share_default_90():
-    """v0.12.112 — mobile share should default to 90% per chef's request."""
+def test_mobile_share_default_95():
+    """v0.12.120 — mobile share bumped to 95% per chef's request."""
     import os
     os.environ.pop("GT_MOBILE_SHARE", None)
     from ghosttraffic.config import _env_mobile_share, GeneratorCfg
-    assert abs(_env_mobile_share() - 0.90) < 0.001
+    assert abs(_env_mobile_share() - 0.95) < 0.001
     cfg = GeneratorCfg()
-    assert cfg.mobile_share == 0.90
-    assert cfg.desktop_share == 0.10
+    assert cfg.mobile_share == 0.95
+    assert cfg.desktop_share == 0.05
 
 
 def test_mobile_share_env_override(monkeypatch):
@@ -65,7 +65,7 @@ def test_mobile_share_env_clamped(monkeypatch):
     monkeypatch.setenv("GT_MOBILE_SHARE", "-0.5")
     assert _env_mobile_share() == 0.0
     monkeypatch.setenv("GT_MOBILE_SHARE", "not_a_number")
-    assert _env_mobile_share() == 0.90
+    assert _env_mobile_share() == 0.95
 
 
 def test_settings_includes_mobile_share():
