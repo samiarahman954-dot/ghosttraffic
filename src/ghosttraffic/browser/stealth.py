@@ -2851,6 +2851,18 @@ def _build_lean_init_script(profile: Profile, fp: Fingerprint) -> str:
     from ghosttraffic.browser.hw_variance import build_hw_override_js
     hw_override_js = build_hw_override_js(getattr(profile, "id", None))
 
+    # v0.12.113 — FULL per-profile spoofing (UA, Sec-CH-UA, WebGL, fonts,
+    # codecs) per chef's request. Toggle via GT_FULL_SPOOF env (default on).
+    from ghosttraffic.browser.full_spoof import (
+        build_full_spoof_js, is_full_spoof_enabled,
+    )
+    full_spoof_js = ""
+    if is_full_spoof_enabled():
+        os_fam = getattr(profile, "os_family", None)
+        os_fam_val = os_fam.value if hasattr(os_fam, "value") else str(os_fam or "windows")
+        full_spoof_js = build_full_spoof_js(
+            str(getattr(profile, "id", "default")), os_fam_val)
+
     return f"""
 (() => {{
   'use strict';
@@ -2871,6 +2883,10 @@ def _build_lean_init_script(profile: Profile, fp: Fingerprint) -> str:
   // pool. No HTTP header broadcasts these so safe to override without
   // creating mismatch signals (unlike UA which conflicts with Sec-CH-UA).
 {hw_override_js}
+
+  // ---- 1c. v0.12.113 FULL spoof (UA/Sec-CH-UA/WebGL/fonts/codecs) --------
+  // Consistency guaranteed by building all values from one profile seed.
+{full_spoof_js}
 
   // ---- 2. Playwright + CDP + Selenium marker scrub -----------------------
   try {{

@@ -147,8 +147,22 @@ class JourneyRunner:
                     # so chef's traffic keeps real referrers on the
                     # majority of sessions.
                     if (not ok or block_reason) and step.payload["method"] != "direct":
-                        retry_pool = ["google", "bing", "yahoo",
-                                      "duckduckgo", "twitter", "pinterest"]
+                        # v0.12.112 — if a SEARCH engine blocked us
+                        # ("unusual traffic", /sorry/, captcha), other
+                        # search engines will almost certainly block the
+                        # same proxy IP. Skip to direct-type sources
+                        # (short_url / bookmark / push) instead of
+                        # cascading through Google→Bing→Yahoo failures.
+                        search_blocked = bool(block_reason) and \
+                            step.payload["method"] in (
+                                "google", "bing", "yahoo", "duckduckgo",
+                                "yandex", "baidu", "naver")
+                        if search_blocked:
+                            retry_pool = ["short_url", "bookmark",
+                                           "push", "twitter", "pinterest"]
+                        else:
+                            retry_pool = ["google", "bing", "yahoo",
+                                          "duckduckgo", "twitter", "pinterest"]
                         if step.payload["method"] in retry_pool:
                             retry_pool.remove(step.payload["method"])
                         self._rng.shuffle(retry_pool)

@@ -63,8 +63,10 @@ def test_lean_init_script_exists():
     assert "LEAN stealth for real Chrome" in body
 
 
-def test_lean_init_only_critical_patches():
-    """Lean script generates JS that patches only critical signals."""
+def test_lean_init_only_critical_patches(monkeypatch):
+    """Lean script generates JS that patches only critical signals.
+    When GT_FULL_SPOOF=0, lean mode keeps browser natural fingerprint."""
+    monkeypatch.setenv("GT_FULL_SPOOF", "0")  # disable v113 full spoof
     # Build a minimal profile that passes
     from types import SimpleNamespace
     from enum import Enum
@@ -82,6 +84,7 @@ def test_lean_init_only_critical_patches():
         browser=Browser.chrome,
         languages=["en-US"],
         id="test",
+        os_family=SimpleNamespace(value="windows"),
     )
     fp = SimpleNamespace(
         canvas_noise_r=1, canvas_noise_g=2, canvas_noise_b=3, canvas_noise_a=4,
@@ -98,7 +101,7 @@ def test_lean_init_only_critical_patches():
     assert "Intl.DateTimeFormat" in js
     # Must touch canvas
     assert "getImageData" in js
-    # MUST NOT touch Chrome-native surfaces
+    # With GT_FULL_SPOOF=0, lean mode skips UA/Sec-CH-UA override
     assert "navigator.plugins" not in js
     assert "chrome.app = " not in js
     assert "navigator.userAgentData" not in js

@@ -24,7 +24,13 @@ class SourceSpec:
 # each campaign can override via `entry_mix`.
 SOURCES: dict[str, SourceSpec] = {
     # S-tier: search
-    "google":           SourceSpec("google",          28.0, trust_tier="S", needs_keyword=True),
+    # v0.12.112 — Google weight 28→12. SmartProxy residential IPs often
+    # trigger Google's "unusual traffic" bot wall on first query. When
+    # Google blocks ~30-50% of sessions, the retry chain cascades through
+    # Bing/Yahoo which block the same IP. Lower weight → fewer cascades →
+    # higher success rate. Direct-type sources (short_url/bookmark) now
+    # share the weight so overall referrer mix stays natural.
+    "google":           SourceSpec("google",          12.0, trust_tier="S", needs_keyword=True),
     "bing":             SourceSpec("bing",             8.0, trust_tier="S", needs_keyword=True),
     "duckduckgo":       SourceSpec("duckduckgo",       3.0, trust_tier="S", needs_keyword=True),
     "yahoo":            SourceSpec("yahoo",            3.0, trust_tier="S", needs_keyword=True),
@@ -61,9 +67,10 @@ SOURCES: dict[str, SourceSpec] = {
     # D-tier: utility — bookmark / short_url bumped up so they
     # dominate the "no referrer / direct-looking" slot in sitepulse.
     # Real users mostly RE-visit via bookmark, not type URL.
-    "short_url":        SourceSpec("short_url",        5.0, trust_tier="D"),
-    "push":             SourceSpec("push",             2.0, trust_tier="D"),
-    "bookmark":         SourceSpec("bookmark",         3.5, trust_tier="D"),
+    # v0.12.112 — bumped to absorb Google weight reduction (was 5/2/3.5)
+    "short_url":        SourceSpec("short_url",       10.0, trust_tier="D"),
+    "push":             SourceSpec("push",             4.0, trust_tier="D"),
+    "bookmark":         SourceSpec("bookmark",         7.5, trust_tier="D"),
     # F-tier: raw direct — dropped from 1.0 to 0.3 in v0.12.91.
     # Chef's CSV showed ~33% direct traffic (should be ~10-15% real
     # organic max). Direct is a bot signature when over-represented

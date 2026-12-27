@@ -83,6 +83,14 @@ _KNOWN_KEYS = [
                         #     requires Chrome installed on the user's PC.
                         #     Fixes "ads not showing" on Adsterra/Monetag
                         #     because they detect Playwright-Chromium as bot.
+    "GT_MOBILE_SHARE", # 0.0-1.0; fraction of new profiles that are
+                        #     mobile (iOS/Android) vs desktop. Default 0.90.
+                        #     Real web is ~60% mobile — bump higher if chef
+                        #     wants mostly mobile traffic.
+    "GT_FULL_SPOOF",   # 1 = per-profile spoof UA/Sec-CH-UA/WebGL/fonts/
+                        #     codecs for max uniqueness (default on).
+                        #     0 = lean natural fingerprint only (safer if
+                        #     ads show "no-fill" after spoof enabled).
     # Maintenance cron
     "GT_CRON_ENABLED",        # default "1"
     "GT_BACKUP_RETENTION",    # daily DB backups to keep, default 7

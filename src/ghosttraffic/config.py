@@ -22,11 +22,23 @@ DEFAULT_DESKTOP_BROWSERS: dict[str, float] = {
     "chrome": 0.70, "safari": 0.15, "edge": 0.10, "firefox": 0.05,
 }
 
+# v0.12.112 — Chef requested mostly mobile (iOS/Android), few desktop.
+# Env vars override config values so chef can adjust in Settings UI.
+def _env_mobile_share() -> float:
+    try:
+        v = float(os.environ.get("GT_MOBILE_SHARE", "0.90"))
+        return max(0.0, min(1.0, v))
+    except Exception:
+        return 0.90
+
 
 class GeneratorCfg(BaseModel):
     total_profiles: int = 100
-    mobile_share: float = 0.80
-    desktop_share: float = 0.20
+    # v0.12.112 — defaults bumped to 90/10 mobile-heavy per chef request.
+    # Mobile is already 60%+ of real web traffic. Override via
+    # GT_MOBILE_SHARE env var (0.0-1.0) in Settings.
+    mobile_share: float = Field(default_factory=_env_mobile_share)
+    desktop_share: float = 0.10
     tablet_share: float = 0.00
     geo_distribution: dict[str, float] = Field(
         default_factory=lambda: dict(DEFAULT_GEO_WEIGHTS)

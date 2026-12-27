@@ -81,6 +81,12 @@ const GROUPS: { title: string; groupTip?: string;
     { key: 'GT_USE_CHROME', label: 'Use real Chrome (1 = on, recommended)',
       hint: 'Set to 1 (default) to use your installed Google Chrome. Set to 0 to use Playwright\'s bundled Chromium (older, more detectable).',
       tip: 'Default 1: launches your real Chrome via channel="chrome". Fixes Adsterra/Monetag "no-fill" because Chromium binary fingerprint differs from Chrome. Fallback to Chromium happens automatically if Chrome not installed. Keep at 1 unless testing.' },
+    { key: 'GT_MOBILE_SHARE', label: 'Mobile profile share (0.0 to 1.0)',
+      hint: 'Fraction of new profiles that are mobile (iOS/Android). Default 0.90 = 90% mobile, 10% desktop.',
+      tip: 'Default 0.90 (90% mobile) per the mobile-heavy mix request. Set 0.50 for 50/50 mix, 1.00 for mobile-only, 0.00 for desktop-only. Real web is ~60% mobile. Mobile profiles get Chrome Android + Safari iOS fingerprints with touch events.' },
+    { key: 'GT_FULL_SPOOF', label: 'Full per-profile spoofing (1 = on, default)',
+      hint: '1 = each profile gets unique User-Agent, Sec-CH-UA, WebGL vendor/renderer, fonts, codec support. 0 = use browser natural values.',
+      tip: 'Default 1: maximum per-profile uniqueness. Each profile looks like a different Chrome version with different GPU, fonts, codec support. All values internally consistent (UA matches Sec-CH-UA). If Adsterra ads stop loading after enable, flip to 0 to use natural fingerprint instead.' },
   ]},
 ];
 
