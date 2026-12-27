@@ -23,9 +23,11 @@ DEFAULT_GEO_WEIGHTS: dict[str, float] = {
     "DJ": 0.05,
 }
 DEFAULT_MOBILE_BROWSERS: dict[str, float] = {
-    # v0.12.120 — chef requested iOS-heavy mobile mix:
-    # iPhone Safari majority, Android Chrome minority, Samsung tiny.
-    "safari_ios": 0.65, "chrome_android": 0.30, "samsung_internet": 0.05,
+    # v0.12.121 — chef target (of 100 total profiles):
+    #   80 iOS Safari, 10 Android Chrome, 5 Samsung/other, 5 Desktop
+    # Within the 95% mobile share, that means:
+    #   iOS 80/95 = 0.842, Android 10/95 = 0.105, Other 5/95 = 0.053
+    "safari_ios": 0.842, "chrome_android": 0.105, "samsung_internet": 0.053,
 }
 DEFAULT_DESKTOP_BROWSERS: dict[str, float] = {
     "chrome": 0.70, "safari": 0.15, "edge": 0.10, "firefox": 0.05,

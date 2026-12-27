@@ -38,15 +38,43 @@ def test_env_override_still_works(monkeypatch):
 
 
 def test_mobile_browsers_ios_majority():
+    """v0.12.121 — Chef target: iOS 80% / Android 10% / Other 5% / Desktop 5%.
+    Within 95% mobile pool: iOS=0.842, Android=0.105, Other=0.053."""
     import importlib
     import ghosttraffic.config as cfg
     importlib.reload(cfg)
     mb = cfg.DEFAULT_MOBILE_BROWSERS
-    assert mb["safari_ios"] > mb["chrome_android"], \
-        f"iOS ({mb['safari_ios']}) should be > Android ({mb['chrome_android']})"
-    assert mb["safari_ios"] >= 0.60, f"iOS={mb['safari_ios']} too low"
-    assert mb["chrome_android"] <= 0.35, \
+    # iOS dominant
+    assert mb["safari_ios"] >= 0.80, f"iOS={mb['safari_ios']} too low"
+    # Android much smaller
+    assert mb["chrome_android"] <= 0.15, \
         f"Android={mb['chrome_android']} too high"
+    # Samsung/other small
+    assert mb["samsung_internet"] <= 0.10
+    # iOS still > Android
+    assert mb["safari_ios"] > mb["chrome_android"] * 5
+
+
+def test_chef_target_ratios_overall():
+    """Verify overall distribution matches chef's 80/10/5/5 target."""
+    import importlib
+    import ghosttraffic.config as cfg
+    importlib.reload(cfg)
+    g = cfg.GeneratorCfg()
+    mb = cfg.DEFAULT_MOBILE_BROWSERS
+    # Overall iOS% = mobile_share * safari_ios
+    ios_overall = g.mobile_share * mb["safari_ios"]
+    android_overall = g.mobile_share * mb["chrome_android"]
+    other_overall = g.mobile_share * mb["samsung_internet"]
+    desktop_overall = g.desktop_share
+    # Chef targets (±2% tolerance for rounding)
+    assert abs(ios_overall - 0.80) < 0.02, f"iOS overall={ios_overall:.3f}"
+    assert abs(android_overall - 0.10) < 0.02, \
+        f"Android overall={android_overall:.3f}"
+    assert abs(other_overall - 0.05) < 0.02, \
+        f"Other overall={other_overall:.3f}"
+    assert abs(desktop_overall - 0.05) < 0.02, \
+        f"Desktop overall={desktop_overall:.3f}"
 
 
 def test_mobile_weights_sum_to_1():
