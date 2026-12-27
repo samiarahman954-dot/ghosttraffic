@@ -91,7 +91,7 @@ export function App() {
               {LABEL[t]}
             </div>
           ))}
-          <div className="text-xs text-slate-500 mt-6">v0.12.109</div>
+          <div className="text-xs text-slate-500 mt-6">v0.12.110</div>
         </aside>
         <main className="flex-1 p-6 overflow-y-auto">
           {/* All tabs stay mounted — toggle visibility with CSS.
@@ -100,7 +100,7 @@ export function App() {
               edits, filter state, typed inputs) — chef's exact complaint.
               Keeping components mounted preserves useState across tab
               switches at the cost of a one-time initial render per tab. */}
-          {/* v0.12.109: each tab wrapped in ErrorBoundary so one
+          {/* v0.12.110: each tab wrapped in ErrorBoundary so one
               component crashing doesn't blank out the whole window.
               Chef sees an inline recovery card instead. */}
           <div style={{ display: tab === 'dash'   ? 'block' : 'none' }}>

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import time
 from dataclasses import asdict, dataclass
 from typing import Any
@@ -51,29 +52,52 @@ async def _run_stealth_layer_check() -> CheckResult:
             plugins=["PDF Viewer"],
         )
         js = build_init_script(prof, fp)
-        layers = {
-            "webdriver": "navigator.webdriver" in js,
-            "canvas": "canvas_noise" in js.lower(),
-            "webgl": "WebGL" in js,
-            "audio": "AudioContext" in js,
-            "battery": "getBattery" in js or "_gtBatteryDrift" in js,
-            "timezone": "Intl.DateTimeFormat" in js,
-            "language": "navigator.languages" in js or "'languages'" in js,
-            "fonts": "fonts" in js.lower(),
-            "chrome": "window.chrome" in js,
-            "permissions": "navigator.permissions" in js or "'permissions'" in js,
-            "connection": "navigator.connection" in js or "'connection'" in js,
-            "matchMedia": "matchMedia" in js,
-            "mediaCapabilities": "mediaCapabilities" in js,
-            "serviceWorker": "serviceWorker" in js,
-            "screen_dims": "screen" in js.lower(),
-            "clock_skew": "_gtClockOffsetMs" in js,
-        }
+        # v0.12.110 — When running on real Chrome (GT_USE_CHROME=1,
+        # the default), the LEAN init script intentionally skips most
+        # layers because Chrome handles them natively. Overriding them
+        # creates mismatch signals that modern ad networks detect.
+        # Check only the layers appropriate for the current mode.
+        raw_uc = os.environ.get("GT_USE_CHROME", "1").strip().lower()
+        chrome_mode = raw_uc not in ("0", "false", "no", "off")
+
+        if chrome_mode:
+            # LEAN mode: Chrome sends natural fingerprint. Only check
+            # the 5 critical layers lean script applies.
+            layers = {
+                "webdriver": "'webdriver'" in js,
+                "pw_markers": "__playwright__" in js,
+                "timezone": "Intl.DateTimeFormat" in js,
+                "canvas": "getImageData" in js,
+                "audio": "AnalyserNode" in js or "getFloatFrequencyData" in js,
+            }
+            expected = "5 lean layers (Chrome mode)"
+        else:
+            # FULL mode (Chromium bundled): need all 16 layers to spoof
+            layers = {
+                "webdriver": "navigator.webdriver" in js,
+                "canvas": "canvas_noise" in js.lower(),
+                "webgl": "WebGL" in js,
+                "audio": "AudioContext" in js,
+                "battery": "getBattery" in js or "_gtBatteryDrift" in js,
+                "timezone": "Intl.DateTimeFormat" in js,
+                "language": "navigator.languages" in js or "'languages'" in js,
+                "fonts": "fonts" in js.lower(),
+                "chrome": "window.chrome" in js,
+                "permissions": "navigator.permissions" in js or "'permissions'" in js,
+                "connection": "navigator.connection" in js or "'connection'" in js,
+                "matchMedia": "matchMedia" in js,
+                "mediaCapabilities": "mediaCapabilities" in js,
+                "serviceWorker": "serviceWorker" in js,
+                "screen_dims": "screen" in js.lower(),
+                "clock_skew": "_gtClockOffsetMs" in js,
+            }
+            expected = "all 16 layers (Chromium mode)"
+
         missing = [k for k, v in layers.items() if not v]
         elapsed = int((time.monotonic() - t0) * 1000)
         if not missing:
             return CheckResult("stealth_layers", "pass",
-                               f"All 16 layers present ({len(js)} chars)",
+                               f"{expected} present ({len(js)} chars)",
                                elapsed_ms=elapsed)
         return CheckResult("stealth_layers", "fail",
                            f"Missing: {', '.join(missing)}",
