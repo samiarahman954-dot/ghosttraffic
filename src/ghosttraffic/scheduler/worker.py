@@ -53,12 +53,23 @@ def _headless_default(fallback: bool) -> bool:
     """Read GT_HEADLESS env flag. 0/false/no → headed (browser visible).
     Anything else (including unset) → the passed fallback, which the
     scheduler-start route defaults to True. Chef can flip it in Settings →
-    Runtime flags → GT_HEADLESS to actually see browser windows pop up."""
+    Runtime flags → GT_HEADLESS to actually see browser windows pop up.
+
+    v0.12.109: when GT_USE_CHROME is on (default), prefer HEADED mode
+    because headless Chrome lacks real paint/focus events, detectable
+    by tier-1 ad bot detection (Adsterra, DataDome, Akamai). Patchright
+    maintainers specifically recommend headed when using real Chrome.
+    """
     raw = os.environ.get("GT_HEADLESS", "").strip().lower()
     if raw in {"0", "false", "no", "off"}:
         return False
     if raw in {"1", "true", "yes", "on"}:
         return True
+    # No explicit setting — if Chrome mode is on, default HEADED
+    raw_uc = os.environ.get("GT_USE_CHROME", "1").strip().lower()
+    chrome_mode = raw_uc not in ("0", "false", "no", "off")
+    if chrome_mode:
+        return False  # headed
     return fallback
 
 

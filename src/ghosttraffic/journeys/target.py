@@ -22,6 +22,20 @@ async def on_target(actor: Actor, *, min_seconds: int, max_seconds: int,
                     rng: random.Random | None = None,
                     hover_selector: str | None = None) -> float:
     rng = rng or random.Random()
+    # v0.12.109 — Layer 2 variance: session-level behavior tuning.
+    # Each session gets its own scroll style, zoom level, misclick rate.
+    # Beats Adsterra aggregate pattern detection (bots look too uniform).
+    # Safe init: fall back to no-variance if module fails to import/init.
+    l2 = None
+    try:
+        from ghosttraffic.behavior.layer2_variance import Layer2Variance
+        l2 = Layer2Variance(rng)
+        try:
+            await l2.apply_zoom(actor.page)
+        except Exception:
+            pass
+    except Exception as e:
+        log.debug("Layer2Variance init failed: %r", e)
     # Honour mode-aware floor/ceiling — the campaign's configured dwell
     # is clamped into the active quality profile's range. In TEST mode
     # this trims a long campaign dwell down for chef speed; in PROD it
@@ -58,17 +72,53 @@ async def on_target(actor: Actor, *, min_seconds: int, max_seconds: int,
         await actor.scroll(scroll_amt)
         elapsed += 0.6
 
-        read_s = rng.uniform(4.0, 12.0)
+        # v0.12.109 — Layer 2 variance: use session-style reading pause
+        # distribution instead of uniform 4-12s. Fall back to uniform
+        # when Layer 2 is unavailable (defensive).
+        if l2 is not None:
+            try:
+                read_s = l2.dwell_distribution() + rng.uniform(2.0, 6.0)
+            except Exception:
+                read_s = rng.uniform(4.0, 12.0)
+        else:
+            read_s = rng.uniform(4.0, 12.0)
         read_s = min(read_s, duration_s - elapsed)
         if read_s <= 0:
             break
-        await actor.page.wait_for_timeout(read_s * 1000)
+        # v0.12.109 — idle mouse drift during reading pauses. A frozen
+        # cursor for 10s+ is a bot tell for ML behavior classifiers.
+        if l2 is not None:
+            try:
+                await l2.idle_mouse_drift(actor.page, read_s)
+            except Exception:
+                await actor.page.wait_for_timeout(read_s * 1000)
+        else:
+            await actor.page.wait_for_timeout(read_s * 1000)
         elapsed += read_s
 
-        if rng.random() < 0.18:
+        # v0.12.109 — scrollback rate is session-personal, not a fixed 18%
+        scrollback = False
+        if l2 is not None:
+            try:
+                scrollback = l2.should_scroll_back()
+            except Exception:
+                scrollback = rng.random() < 0.18
+        else:
+            scrollback = rng.random() < 0.18
+        if scrollback:
             await actor.scroll(-rng.uniform(100, 400))
             await actor.page.wait_for_timeout(rng.uniform(1500, 3500))
             elapsed += 2.0
+
+        # v0.12.109 — occasionally simulate a tab switch mid-session.
+        # ~8% chance per read cycle. Real users switch tabs; bots don't.
+        if l2 is not None and rng.random() < 0.08 and \
+                elapsed > duration_s * 0.3:
+            try:
+                await l2.simulate_tab_switch(actor.page)
+                elapsed += 2.0
+            except Exception:
+                pass
 
         if rng.random() < 0.25:
             try:

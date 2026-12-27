@@ -183,35 +183,64 @@ def launch_options(profile: Profile, ram_lite: bool | None = None) -> dict[str, 
 def context_options(profile: Profile, lease: ProxyLease | None,
                     storage_state: dict | None = None) -> dict[str, Any]:
     is_mobile = profile.device_type.value == "mobile"
-    # v0.12.55: Pin header realism. Modern Chrome sends these in this
-    # order: Accept-Language first, then Accept-Encoding with gzip,
-    # deflate, br, zstd. Chromium's default usually matches, but
-    # setting them explicitly removes variance across playwright
-    # versions and makes the fingerprint identical to real Chrome 131.
-    headers = {
-        "Accept-Language":  profile.accept_language,
-        "Accept-Encoding":  "gzip, deflate, br, zstd",
-    }
-    headers.update(client_hints_headers(profile))
+    # v0.12.108 — LEAN MODE when using real Chrome binary.
+    # Patchright maintainers specifically recommend: when channel="chrome"
+    # is on, DO NOT override user_agent, client hints, viewport, etc.
+    # Reason: real Chrome sends natural UA + consistent Sec-CH-UA headers.
+    # If we override UA but Chrome still sends its real Sec-CH-UA, ad
+    # networks see the mismatch and flag it as automation. Let Chrome
+    # be itself — Patchright already handles the webdriver leak.
+    import os as _os
+    raw_uc = _os.environ.get("GT_USE_CHROME", "1").strip().lower()
+    chrome_mode = raw_uc not in ("0", "false", "no", "off")
 
+    # Minimum required: locale + timezone must match proxy country so
+    # Intl.DateTimeFormat etc. stay coherent with IP geolocation.
     opts: dict[str, Any] = {
-        "user_agent": profile.user_agent,
         "locale": profile.languages[0],
         "timezone_id": profile.timezone,
-        "color_scheme": "light",
-        "reduced_motion": "no-preference",
-        "device_scale_factor": profile.device_pixel_ratio,
-        "has_touch": is_mobile,
-        "is_mobile": is_mobile,
-        "viewport": {"width": profile.screen_width, "height": profile.screen_height},
-        "screen": {"width": profile.screen_width, "height": profile.screen_height},
-        "extra_http_headers": headers,
         "geolocation": {
             "latitude": profile.geo_lat, "longitude": profile.geo_lng,
             "accuracy": 35,
         },
         "permissions": ["geolocation"],
     }
+
+    if chrome_mode:
+        # LEAN: let Chrome send its own UA + Sec-CH-UA + headers.
+        # Only override Accept-Language to match the proxy's locale
+        # (Chrome auto-picks from OS otherwise).
+        opts["extra_http_headers"] = {
+            "Accept-Language": profile.accept_language,
+        }
+        if is_mobile:
+            opts["has_touch"] = True
+            opts["is_mobile"] = True
+            opts["viewport"] = {"width": profile.screen_width,
+                                "height": profile.screen_height}
+        # Desktop: let Chrome use natural viewport (no override)
+    else:
+        # FULL mode (Chromium bundled): need every override to spoof
+        # a believable Chrome. Legacy path, kept for compat.
+        headers = {
+            "Accept-Language":  profile.accept_language,
+            "Accept-Encoding":  "gzip, deflate, br, zstd",
+        }
+        headers.update(client_hints_headers(profile))
+        opts.update({
+            "user_agent": profile.user_agent,
+            "color_scheme": "light",
+            "reduced_motion": "no-preference",
+            "device_scale_factor": profile.device_pixel_ratio,
+            "has_touch": is_mobile,
+            "is_mobile": is_mobile,
+            "viewport": {"width": profile.screen_width,
+                         "height": profile.screen_height},
+            "screen": {"width": profile.screen_width,
+                       "height": profile.screen_height},
+            "extra_http_headers": headers,
+        })
+
     if lease:
         opts["proxy"] = lease.endpoint.as_playwright_arg()
     if storage_state:

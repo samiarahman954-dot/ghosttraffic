@@ -2716,6 +2716,20 @@ def _speech_voices(profile: Profile) -> list[dict]:
 
 
 def build_init_script(profile: Profile, fp: Fingerprint) -> str:
+    # v0.12.108 — when channel="chrome" is on, return a MUCH smaller
+    # init script. Real Chrome handles webdriver, chrome namespace,
+    # plugins, user agent, client hints natively. Our 2000-line
+    # override creates inconsistencies that top-tier bot detection
+    # flags. LEAN mode keeps only what's absolutely required:
+    # - navigator.webdriver hiding (Patchright handles mostly)
+    # - Playwright marker scrub (window.__playwright*, cdc_*)
+    # - Canvas/Audio fingerprint noise (profile uniqueness)
+    # - Timezone override (must match proxy country)
+    import os as _os
+    raw_uc = _os.environ.get("GT_USE_CHROME", "1").strip().lower()
+    chrome_mode = raw_uc not in ("0", "false", "no", "off")
+    if chrome_mode:
+        return _build_lean_init_script(profile, fp)
     try:
         tz = _zi.ZoneInfo(profile.timezone)
         offset_minutes = -int(tz.utcoffset(_dt.datetime.now()).total_seconds() // 60)
@@ -2796,3 +2810,157 @@ def client_hints_headers(profile: Profile) -> dict[str, str]:
     if ua_data["model"]:
         out["Sec-CH-UA-Model"] = f'"{ua_data["model"]}"'
     return out
+
+
+def _build_lean_init_script(profile: Profile, fp: Fingerprint) -> str:
+    """v0.12.108 — LEAN stealth for real Chrome binary (channel=chrome).
+
+    Only patches:
+      1. navigator.webdriver → undefined (belt-and-suspenders over
+         Patchright's own patch)
+      2. Playwright / CDP markers scrubbed
+      3. Canvas/Audio noise for profile uniqueness
+      4. Timezone override via Date.prototype (critical for proxy match)
+
+    Does NOT touch:
+      - user agent, navigator.userAgentData, Sec-CH-UA (Chrome native)
+      - plugins, mimeTypes (Chrome native)
+      - permissions.query (Chrome native)
+      - chrome.app/runtime/csi/loadTimes/webstore (Chrome native)
+      - matchMedia, screen, viewport (Chrome native)
+      - WebGL vendor/renderer (Chrome native)
+    """
+    import hashlib as _hl
+    import json as _json
+    try:
+        tz = _zi.ZoneInfo(profile.timezone)
+        tz_offset_minutes = -int(
+            tz.utcoffset(_dt.datetime.now()).total_seconds() // 60)
+    except Exception:
+        tz_offset_minutes = 0
+
+    seed_source = (getattr(profile, "id", None)
+                    or f"{fp.canvas_noise_r}|{fp.canvas_noise_g}")
+    seed_hash = int.from_bytes(
+        _hl.sha256(str(seed_source).encode("utf-8")).digest()[:4], "big")
+    noise_json = _json.dumps({
+        "r": fp.canvas_noise_r, "g": fp.canvas_noise_g,
+        "b": fp.canvas_noise_b, "a": fp.canvas_noise_a,
+    })
+
+    return f"""
+(() => {{
+  'use strict';
+  const _seed = {seed_hash};
+  const _noise = {noise_json};
+  const _tzOffset = {tz_offset_minutes};
+  const _tzName = "{profile.timezone}";
+
+  // ---- 1. webdriver (belt + suspenders over Patchright) ------------------
+  try {{
+    Object.defineProperty(Navigator.prototype, 'webdriver', {{
+      get: () => undefined, configurable: true,
+    }});
+  }} catch (e) {{}}
+
+  // ---- 2. Playwright + CDP + Selenium marker scrub -----------------------
+  try {{
+    const markers = [
+      '__playwright__', '__pwInitScripts__', '__pw_manualFocus',
+      '__PW_MIRROR__', '__playwright_binding__',
+      '__nightmare__', '_phantom', 'callPhantom', 'phantom',
+      '__webdriver_evaluate', '__selenium_evaluate',
+      '__fxdriver_evaluate', '__driver_evaluate',
+      '__webdriver_script_fn', '__webdriver_script_func',
+      '__webdriver_script_function', '__fxdriver_unwrapped',
+      '__driver_unwrapped', '__selenium_unwrapped',
+      '__webdriver_unwrapped', 'webdriver',
+    ];
+    for (const k of markers) {{ try {{ delete window[k]; }} catch (e) {{}} }}
+    // cdc_* / $cdc_* ChromeDriver markers
+    for (const k of Object.keys(window)) {{
+      if (k.startsWith('cdc_') || k.startsWith('$cdc_')) {{
+        try {{ delete window[k]; }} catch (e) {{}}
+      }}
+    }}
+  }} catch (e) {{}}
+
+  // ---- 3. sourceURL leak ------------------------------------------------
+  try {{
+    const nativeErr = Error;
+    const stripRe = /\\n\\/\\/# sourceURL=__playwright_evaluation_script__.*$/m;
+    Object.defineProperty(nativeErr.prototype, 'stack', {{
+      get() {{
+        const orig = Object.getOwnPropertyDescriptor(
+          nativeErr.prototype, 'stack') || {{}};
+        const raw = typeof orig.get === 'function'
+          ? orig.get.call(this)
+          : (this.__stack || '');
+        return typeof raw === 'string' ? raw.replace(stripRe, '') : raw;
+      }},
+      configurable: true,
+    }});
+  }} catch (e) {{}}
+
+  // ---- 4. Timezone — must match proxy IP country -----------------------
+  try {{
+    const origDTF = Intl.DateTimeFormat;
+    function DTF(...args) {{
+      if (args.length === 0 || !args[1] || !args[1].timeZone) {{
+        args[1] = Object.assign({{}}, args[1] || {{}}, {{ timeZone: _tzName }});
+      }}
+      return new origDTF(...args);
+    }}
+    DTF.prototype = origDTF.prototype;
+    DTF.supportedLocalesOf = origDTF.supportedLocalesOf.bind(origDTF);
+    Intl.DateTimeFormat = DTF;
+    const origGetTZO = Date.prototype.getTimezoneOffset;
+    Date.prototype.getTimezoneOffset = function () {{ return _tzOffset; }};
+  }} catch (e) {{}}
+
+  // ---- 5. Canvas noise for profile uniqueness --------------------------
+  try {{
+    const origGetImageData = CanvasRenderingContext2D.prototype.getImageData;
+    CanvasRenderingContext2D.prototype.getImageData = function (...args) {{
+      const data = origGetImageData.apply(this, args);
+      const d = data.data;
+      let s = _seed;
+      for (let i = 0; i < d.length; i += 4) {{
+        s = (s * 1103515245 + 12345) & 0x7fffffff;
+        d[i]     = Math.min(255, Math.max(0, d[i]     + _noise.r));
+        d[i + 1] = Math.min(255, Math.max(0, d[i + 1] + _noise.g));
+        d[i + 2] = Math.min(255, Math.max(0, d[i + 2] + _noise.b));
+      }}
+      return data;
+    }};
+    const origToDataURL = HTMLCanvasElement.prototype.toDataURL;
+    HTMLCanvasElement.prototype.toDataURL = function (...args) {{
+      const ctx = this.getContext('2d');
+      if (ctx) {{
+        const w = this.width, h = this.height;
+        if (w > 0 && h > 0) {{
+          try {{
+            const img = ctx.getImageData(0, 0, Math.min(w, 32), Math.min(h, 32));
+            ctx.putImageData(img, 0, 0);
+          }} catch (e) {{}}
+        }}
+      }}
+      return origToDataURL.apply(this, args);
+    }};
+  }} catch (e) {{}}
+
+  // ---- 6. Audio noise for profile uniqueness ---------------------------
+  try {{
+    const origAnalyser = AnalyserNode.prototype.getFloatFrequencyData;
+    AnalyserNode.prototype.getFloatFrequencyData = function (arr) {{
+      const r = origAnalyser.apply(this, arguments);
+      let s = _seed;
+      for (let i = 0; i < arr.length; i++) {{
+        s = (s * 1103515245 + 12345) & 0x7fffffff;
+        arr[i] += (s / 0x7fffffff - 0.5) * 0.0001;
+      }}
+      return r;
+    }};
+  }} catch (e) {{}}
+}})();
+"""

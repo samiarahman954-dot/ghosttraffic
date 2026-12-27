@@ -58,9 +58,37 @@ class BrowserController:
                 headless=self.headless, args=args,
                 ignore_default_args=["--enable-automation"],
             )
+            # v0.12.107 — prefer REAL Google Chrome over Playwright-
+            # Chromium when GT_USE_CHROME!=0 (default ON). Chrome
+            # installed on the user's machine. Chromium differs from
+            # Chrome at binary level: component versions, font sets,
+            # WebGL extension order — all of which top-tier ad bot
+            # detection (Adsterra, DataDome, Akamai) uses to tag a
+            # browser as "Playwright/Chromium, not Chrome". Default
+            # ON so chef gets real Chrome without toggling anything;
+            # falls back to Chromium if Chrome not installed.
+            import os as _os
+            raw_uc = _os.environ.get("GT_USE_CHROME", "1").strip().lower()
+            use_chrome = raw_uc not in ("0", "false", "no", "off")
+            if use_chrome and not exe:
+                launch_kw["channel"] = "chrome"
             if exe:
                 launch_kw["executable_path"] = exe
-            browser: Browser = await pw.chromium.launch(**launch_kw)
+            try:
+                browser: Browser = await pw.chromium.launch(**launch_kw)
+            except Exception as chrome_err:
+                # Chrome channel requested but Chrome not found —
+                # fall back to Playwright's Chromium so session still
+                # runs; log so chef sees exact reason.
+                if "channel" in launch_kw:
+                    import logging as _log
+                    _log.getLogger(__name__).warning(
+                        "GT_USE_CHROME=1 but Chrome launch failed "
+                        "(%s); falling back to Chromium", chrome_err)
+                    launch_kw.pop("channel", None)
+                    browser = await pw.chromium.launch(**launch_kw)
+                else:
+                    raise
             ctx: BrowserContext = await browser.new_context(**opts)
             await ctx.add_init_script(init_js)
             # Strip Sec-CH-UA family headers for Safari/iOS/Firefox

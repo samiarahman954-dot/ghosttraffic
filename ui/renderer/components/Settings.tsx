@@ -78,6 +78,9 @@ const GROUPS: { title: string; groupTip?: string;
     { key: 'GT_HEADLESS', label: 'Headless mode (1 = hidden, 0 = show browser)',
       hint: 'Set to 0 to see every Chromium window pop up as the bot works. 1 = hidden.',
       tip: '1 (default) = Chromium runs invisibly, RAM-friendly. 0 = every session opens a visible window so you can watch the bot scroll/click. Use 0 for demos and debugging only.' },
+    { key: 'GT_USE_CHROME', label: 'Use real Chrome (1 = on, recommended)',
+      hint: 'Set to 1 (default) to use your installed Google Chrome. Set to 0 to use Playwright\'s bundled Chromium (older, more detectable).',
+      tip: 'Default 1: launches your real Chrome via channel="chrome". Fixes Adsterra/Monetag "no-fill" because Chromium binary fingerprint differs from Chrome. Fallback to Chromium happens automatically if Chrome not installed. Keep at 1 unless testing.' },
   ]},
 ];
 

@@ -40,7 +40,10 @@ def test_window_chrome_deleted_for_non_chromium():
     assert "delete Navigator.prototype.connection" in src
 
 
-def test_profile_json_exposes_os_and_device():
+def test_profile_json_exposes_os_and_device(monkeypatch):
+    # Legacy full stealth test — force Chromium mode so build_init_script
+    # returns the full script with os_family in the profile JSON block
+    monkeypatch.setenv("GT_USE_CHROME", "0")
     """The JS guards need PROFILE.os_family + PROFILE.device_type."""
     import json
     from types import SimpleNamespace

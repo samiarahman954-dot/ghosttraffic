@@ -78,7 +78,11 @@ def test_ua_data_edge_brand_order():
     assert "Chromium" in brands
 
 
-def test_init_script_has_webrtc_and_ch_blocks():
+def test_init_script_has_webrtc_and_ch_blocks(monkeypatch):
+    # Legacy full stealth test — force Chromium mode so build_init_script
+    # emits the WebRTC + client hint patches (lean mode skips them
+    # since real Chrome handles them natively)
+    monkeypatch.setenv("GT_USE_CHROME", "0")
     p = _p()
     fp = derive(p)
     js = build_init_script(p, fp)
