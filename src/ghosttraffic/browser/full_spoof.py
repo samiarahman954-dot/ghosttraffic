@@ -119,23 +119,54 @@ def fonts_for(profile_id: str, os_family: str = "windows") -> list[str]:
     return sorted(base + extras)
 
 
-def build_full_spoof_js(profile_id: str, os_family: str = "windows") -> str:
+def build_full_spoof_js(profile_id: str, os_family: str = "windows",
+                          profile_ua: str | None = None) -> str:
     """Build JS that overrides UA, Sec-CH-UA, WebGL, fonts consistently.
+
+    v0.12.125 — when profile_ua is provided, use it as the authoritative
+    UA string and derive brand version + platform from it. This matches
+    the HTTP header set by launcher. Fixes major device-mismatch bug:
+    iPhone profiles were getting Windows UA in JS.
 
     Returns a <script> body (no wrapper) to be concatenated into
     the lean init script.
     """
-    major, full = chrome_version_for(profile_id)
     vendor, renderer = webgl_pair_for(profile_id)
     fonts = fonts_for(profile_id, os_family)
     fonts_json = json.dumps(fonts)
 
-    # Consistent Chrome UA
-    chrome_ua = (
-        f"Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-        f"AppleWebKit/537.36 (KHTML, like Gecko) "
-        f"Chrome/{full} Safari/537.36"
-    )
+    # Use profile's own UA when provided, else fall back to
+    # deterministic Chrome version (desktop template).
+    if profile_ua:
+        chrome_ua = profile_ua
+        import re
+        _m = re.search(r"Chrome/(\d+)\.", profile_ua)
+        major = _m.group(1) if _m else chrome_version_for(profile_id)[0]
+        # Detect platform + mobile flag from UA
+        if "iPhone" in profile_ua or "iPad" in profile_ua:
+            platform_s = "iOS"
+            mobile_b = True
+        elif "Android" in profile_ua:
+            platform_s = "Android"
+            mobile_b = True
+        elif "Macintosh" in profile_ua:
+            platform_s = "macOS"
+            mobile_b = False
+        elif "Linux" in profile_ua and "Android" not in profile_ua:
+            platform_s = "Linux"
+            mobile_b = False
+        else:
+            platform_s = "Windows"
+            mobile_b = False
+    else:
+        major, full = chrome_version_for(profile_id)
+        chrome_ua = (
+            f"Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            f"AppleWebKit/537.36 (KHTML, like Gecko) "
+            f"Chrome/{full} Safari/537.36"
+        )
+        platform_s = "Windows"
+        mobile_b = False
 
     # Sec-CH-UA brands (must match UA Chrome version)
     brands = [
@@ -146,8 +177,8 @@ def build_full_spoof_js(profile_id: str, os_family: str = "windows") -> str:
     brands_json = json.dumps(brands)
     ua_data = {
         "brands": brands,
-        "mobile": False,
-        "platform": "Windows",
+        "mobile": mobile_b,
+        "platform": platform_s,
     }
     ua_data_json = json.dumps(ua_data)
 

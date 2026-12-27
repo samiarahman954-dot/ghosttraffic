@@ -213,31 +213,56 @@ def context_options(profile: Profile, lease: ProxyLease | None,
         headers = {
             "Accept-Language": profile.accept_language,
         }
-        # v0.12.115 — when GT_FULL_SPOOF=1, also set UA + Sec-CH-UA
-        # HTTP headers to the spoofed version so trackers that read
-        # HTTP headers (SitePulse Browser column) see the SAME version
-        # as the JS navigator.userAgentData override. Prevents the
-        # "UA Chrome 159 vs Sec-CH-UA Chromium 128" mismatch SitePulse
-        # was logging from v113/v114.
+        # v0.12.125 — CRITICAL FIX. v115 hardcoded Windows Desktop UA
+        # for ALL profiles including mobile ones, producing severe
+        # mismatch: iPhone profile with Windows UA, mobile viewport
+        # + touch=1 + portrait but Platform=Windows. SitePulse CSV
+        # revealed every profile reading as "Desktop Chrome Windows"
+        # with viewport 393x852 — detector smell.
+        #
+        # Now: use profile.user_agent (built correctly per family at
+        # generation time: iPhone UA for iOS profiles, Android Chrome
+        # for Android, Windows Chrome for desktop) and match Sec-CH-UA
+        # headers to the actual device family.
         try:
-            from ghosttraffic.browser.full_spoof import (
-                is_full_spoof_enabled, chrome_version_for,
-            )
+            from ghosttraffic.browser.full_spoof import is_full_spoof_enabled
             if is_full_spoof_enabled():
-                pid = str(getattr(profile, "id", "default"))
-                major, full = chrome_version_for(pid)
-                headers["User-Agent"] = (
-                    f"Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                    f"AppleWebKit/537.36 (KHTML, like Gecko) "
-                    f"Chrome/{full} Safari/537.36"
-                )
-                headers["Sec-CH-UA"] = (
-                    f'"Chromium";v="{major}", '
-                    f'"Google Chrome";v="{major}", '
-                    f'"Not=A?Brand";v="24"'
-                )
-                headers["Sec-CH-UA-Mobile"] = "?0"
-                headers["Sec-CH-UA-Platform"] = '"Windows"'
+                # Trust profile's own UA — it's already correct for
+                # device family (iPhone/Android/Windows).
+                headers["User-Agent"] = profile.user_agent
+                # Extract Chrome version from UA (iOS Safari has no
+                # Chrome version, so skip Sec-CH-UA for Safari).
+                import re
+                chrome_m = re.search(r"Chrome/(\d+)\.", profile.user_agent)
+                if chrome_m:
+                    major = chrome_m.group(1)
+                    # Platform-aware Sec-CH-UA
+                    if "iPhone" in profile.user_agent or \
+                       "iPad" in profile.user_agent:
+                        platform = '"iOS"'
+                        mobile_flag = "?1"
+                    elif "Android" in profile.user_agent:
+                        platform = '"Android"'
+                        mobile_flag = "?1"
+                    elif "Macintosh" in profile.user_agent:
+                        platform = '"macOS"'
+                        mobile_flag = "?0"
+                    elif "Linux" in profile.user_agent and \
+                         "Android" not in profile.user_agent:
+                        platform = '"Linux"'
+                        mobile_flag = "?0"
+                    else:
+                        platform = '"Windows"'
+                        mobile_flag = "?0"
+                    headers["Sec-CH-UA"] = (
+                        f'"Chromium";v="{major}", '
+                        f'"Google Chrome";v="{major}", '
+                        f'"Not=A?Brand";v="24"'
+                    )
+                    headers["Sec-CH-UA-Mobile"] = mobile_flag
+                    headers["Sec-CH-UA-Platform"] = platform
+                # Safari iOS: don't set Sec-CH-UA at all (Safari
+                # doesn't send those headers in the real world).
         except Exception:
             pass
         opts["extra_http_headers"] = headers

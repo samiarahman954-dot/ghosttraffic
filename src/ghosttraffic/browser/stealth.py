@@ -2860,8 +2860,13 @@ def _build_lean_init_script(profile: Profile, fp: Fingerprint) -> str:
     if is_full_spoof_enabled():
         os_fam = getattr(profile, "os_family", None)
         os_fam_val = os_fam.value if hasattr(os_fam, "value") else str(os_fam or "windows")
+        # v0.12.125 — pass profile.user_agent so iPhone/Android/Mac
+        # profiles get correct UA + Sec-CH-UA platform in JS (not
+        # the Windows-template default that caused SitePulse to log
+        # every profile as Desktop Chrome Windows).
         full_spoof_js = build_full_spoof_js(
-            str(getattr(profile, "id", "default")), os_fam_val)
+            str(getattr(profile, "id", "default")), os_fam_val,
+            profile_ua=getattr(profile, "user_agent", None))
 
     return f"""
 (() => {{

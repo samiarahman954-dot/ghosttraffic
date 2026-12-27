@@ -11,9 +11,10 @@ sys.path.insert(0, "src")
 
 
 def test_launcher_sets_ua_header_when_full_spoof_on():
+    """v0.12.125 — launcher now uses profile.user_agent directly
+    instead of chrome_version_for template (which was Windows-only)."""
     body = open("src/ghosttraffic/browser/launcher.py", encoding="utf-8").read()
-    assert "chrome_version_for" in body
-    assert 'headers["User-Agent"]' in body
+    assert 'headers["User-Agent"] = profile.user_agent' in body
     assert 'headers["Sec-CH-UA"]' in body
     assert 'headers["Sec-CH-UA-Mobile"]' in body
     assert 'headers["Sec-CH-UA-Platform"]' in body
@@ -25,12 +26,14 @@ def test_launcher_conditional_on_toggle():
     assert "is_full_spoof_enabled()" in body
 
 
-def test_both_sides_use_same_function():
-    """launcher HTTP header + full_spoof JS BOTH use chrome_version_for."""
+def test_both_sides_use_profile_ua():
+    """v0.12.125 — launcher uses profile.user_agent directly; full_spoof
+    accepts profile_ua param. Both now match device family (iPhone/
+    Android/Desktop) instead of defaulting to Windows."""
     launcher = open("src/ghosttraffic/browser/launcher.py", encoding="utf-8").read()
     spoof = open("src/ghosttraffic/browser/full_spoof.py", encoding="utf-8").read()
-    assert "chrome_version_for" in launcher
-    assert "chrome_version_for" in spoof
+    assert "profile.user_agent" in launcher
+    assert "profile_ua" in spoof
 
 
 def test_header_version_consistency_per_profile():
