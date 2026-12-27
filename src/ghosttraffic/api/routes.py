@@ -86,7 +86,7 @@ _pool_task: asyncio.Task | None = None
 
 @router.get("/health")
 def health() -> dict:
-    return {"ok": True, "version": "0.12.113"}
+    return {"ok": True, "version": "0.12.114"}
 
 
 class ProfileGenRequest(BaseModel):
@@ -141,7 +141,7 @@ class CampaignIn(BaseModel):
     target_keywords: list[str] = []
     target_dwell_seconds_min: int = 90
     target_dwell_seconds_max: int = 300
-    smartlink_click_probability: float = 0.60
+    smartlink_click_probability: float = 0.10
     geo_allowlist: list[str] = ["US", "GB", "CA", "AU", "DE"]
     device_allowlist: list[str] = ["mobile", "desktop"]
     adsterra_placement_ids: list[str] = []
@@ -586,7 +586,7 @@ def debug_system() -> dict:
                          "DATABASE_URL", "REDIS_URL",
                          "PLAYWRIGHT_BROWSERS_PATH"}]
     return {
-        "version": "0.12.113",
+        "version": "0.12.114",
         "python": sys.version.split()[0],
         "platform": platform.platform(),
         "user": getpass.getuser(),
@@ -754,7 +754,7 @@ def stealth_status() -> dict:
     else:
         verdict = f"incomplete — {req_total - req_active} required layers inactive"
     return {
-        "version": "0.12.113",
+        "version": "0.12.114",
         "layers": all_layers,
         "required_active": req_active,
         "required_total": req_total,

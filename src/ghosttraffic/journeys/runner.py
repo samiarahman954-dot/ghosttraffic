@@ -353,6 +353,24 @@ class JourneyRunner:
                         duration_s=float(step.payload["max_seconds"]),
                         rng=self._rng,
                     ))
+                    # v0.12.114 — home-first flow. 70% of sessions: land
+                    # on home page, browse, click a post link, then arrive
+                    # at target URL. More natural than direct-to-post.
+                    try:
+                        from ghosttraffic.behavior.multi_page_journey import (
+                            should_home_first, home_url_for,
+                            browse_home_and_click_into_post,
+                        )
+                        if should_home_first(self._rng):
+                            home = home_url_for(step.payload["target_url"])
+                            if home:
+                                log.debug("home_first: %s → %s",
+                                          home, step.payload["target_url"])
+                                await browse_home_and_click_into_post(
+                                    actor.page, self._rng, home,
+                                    step.payload["target_url"])
+                    except Exception as _hf_err:
+                        log.debug("home_first failed, continuing: %r", _hf_err)
                     try:
                         dwelled = await on_target(
                             actor,

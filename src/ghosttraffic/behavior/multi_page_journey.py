@@ -24,6 +24,12 @@ log = logging.getLogger(__name__)
 _SECOND_PAGE_PROB = 0.60
 _THIRD_PAGE_PROB = 0.25
 
+# v0.12.114 — home-first flow probability
+# 70% of sessions: land on home page FIRST, browse, click a blog post,
+#   THEN visit target URL. More natural than "direct to post → leave".
+# 30% of sessions: land directly on target URL (Google/Direct entry).
+_HOME_FIRST_PROB = 0.70
+
 
 def should_visit_internal_page(rng: random.Random) -> int:
     """Return number of extra internal pages to visit (0, 1, or 2)."""
@@ -33,6 +39,94 @@ def should_visit_internal_page(rng: random.Random) -> int:
     if r < _SECOND_PAGE_PROB:
         return 1
     return 0
+
+
+def should_home_first(rng: random.Random) -> bool:
+    """70% of sessions: start on home page, browse, then click into target."""
+    return rng.random() < _HOME_FIRST_PROB
+
+
+def home_url_for(target_url: str) -> str | None:
+    """Extract the site's home URL from a target URL."""
+    try:
+        p = urlparse(target_url)
+        if p.scheme and p.netloc:
+            return f"{p.scheme}://{p.netloc}/"
+    except Exception:
+        pass
+    return None
+
+
+async def browse_home_and_click_into_post(page, rng: random.Random,
+                                            home_url: str,
+                                            target_url: str) -> bool:
+    """Visit home page, dwell, find link to target post, click.
+
+    Returns True if we navigated to target via home. False if home
+    page failed or no link to target found — caller should fall back
+    to direct target navigation.
+    """
+    try:
+        await page.goto(home_url, wait_until="domcontentloaded",
+                        timeout=30000)
+    except Exception as e:
+        log.debug("home_first: home nav failed %s: %r", home_url, e)
+        return False
+    # Dwell on home: scroll, read 20-40s
+    try:
+        await page.evaluate(
+            "window.scrollBy(0, window.innerHeight * 0.3)")
+        await page.wait_for_timeout(rng.uniform(5_000, 10_000))
+        await page.evaluate(
+            "window.scrollBy(0, window.innerHeight * 0.4)")
+        await page.wait_for_timeout(rng.uniform(5_000, 10_000))
+    except Exception:
+        pass
+    # Find link to target post on home
+    try:
+        # Prefer link that matches the target URL slug
+        target_slug = urlparse(target_url).path.rstrip("/").split("/")[-1]
+        selector_tried = False
+        if target_slug:
+            try:
+                sel = f'a[href*="{target_slug}"]'
+                btn = await page.query_selector(sel)
+                if btn and await btn.is_visible():
+                    await btn.click(timeout=5_000)
+                    await page.wait_for_load_state(
+                        "domcontentloaded", timeout=15_000)
+                    return True
+                selector_tried = True
+            except Exception as e:
+                log.debug("home_first: target-slug click failed: %r", e)
+        # Fallback: pick any post-like link
+        try:
+            links = await find_internal_links(
+                page, urlparse(target_url).netloc.lower(),
+                exclude_hrefs={home_url})
+        except Exception:
+            links = []
+        if links:
+            next_url = rng.choice(links)
+            try:
+                await page.goto(next_url, wait_until="domcontentloaded",
+                                timeout=20_000)
+                # Dwell briefly then navigate to actual target
+                await page.wait_for_timeout(rng.uniform(5_000, 12_000))
+                await page.goto(target_url, wait_until="domcontentloaded",
+                                timeout=30_000)
+                return True
+            except Exception as e:
+                log.debug("home_first: fallback post nav failed: %r", e)
+    except Exception as e:
+        log.debug("home_first: inner nav error: %r", e)
+    # Could not find link to target — navigate directly
+    try:
+        await page.goto(target_url, wait_until="domcontentloaded",
+                        timeout=30_000)
+        return True
+    except Exception:
+        return False
 
 
 async def find_internal_links(page, same_domain: str,

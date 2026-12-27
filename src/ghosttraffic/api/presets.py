@@ -125,7 +125,7 @@ def apply_preset() -> PresetReport:
                 smartlink_url=None,
                 smartlink_selector=None,
                 adsterra_placement_ids=[],
-                smartlink_click_probability=0.15,
+                smartlink_click_probability=0.08,
                 dwell_seconds_min=90.0,
                 dwell_seconds_max=300.0,
             )

@@ -31,7 +31,7 @@ class Campaign(BaseModel):
     warmup_sites_max: int = 1
     target_dwell_seconds_min: int = 90
     target_dwell_seconds_max: int = 300
-    smartlink_click_probability: float = 0.60
+    smartlink_click_probability: float = 0.10
     max_sessions_per_day: int = 1000
     geo_allowlist: list[str] = Field(
         default_factory=lambda: ["US", "GB", "CA", "AU", "DE"]
