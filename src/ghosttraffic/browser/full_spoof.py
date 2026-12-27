@@ -101,8 +101,39 @@ def chrome_version_for(profile_id: str) -> tuple[str, str]:
     return _CHROME_VERSIONS[idx]
 
 
-def webgl_pair_for(profile_id: str) -> tuple[str, str]:
-    """Return (vendor, renderer) for this profile."""
+# v0.12.126 — device-aware WebGL. iPhone profiles must report
+# Apple A-series GPU, not NVIDIA/Intel Direct3D. Android reports
+# Mali/Adreno/PowerVR. Desktop uses the original pool.
+_IOS_WEBGL_PAIRS = [
+    ("Apple Inc.", "Apple GPU"),
+    ("Apple Inc.", "Apple A15 GPU"),
+    ("Apple Inc.", "Apple A16 GPU"),
+    ("Apple Inc.", "Apple A17 Pro GPU"),
+]
+
+_ANDROID_WEBGL_PAIRS = [
+    ("Qualcomm", "Adreno (TM) 740"),
+    ("Qualcomm", "Adreno (TM) 730"),
+    ("Qualcomm", "Adreno (TM) 660"),
+    ("ARM", "Mali-G78 MP14"),
+    ("ARM", "Mali-G77 MP11"),
+    ("ARM", "Mali-G710 MC10"),
+    ("Imagination Technologies", "PowerVR Rogue GE8320"),
+]
+
+
+def webgl_pair_for(profile_id: str,
+                     profile_ua: str | None = None) -> tuple[str, str]:
+    """Return (vendor, renderer) for this profile, device-aware."""
+    if profile_ua:
+        if "iPhone" in profile_ua or "iPad" in profile_ua:
+            idx = _bucket(profile_id, "webgl_ios",
+                          len(_IOS_WEBGL_PAIRS))
+            return _IOS_WEBGL_PAIRS[idx]
+        if "Android" in profile_ua:
+            idx = _bucket(profile_id, "webgl_and",
+                          len(_ANDROID_WEBGL_PAIRS))
+            return _ANDROID_WEBGL_PAIRS[idx]
     idx = _bucket(profile_id, "webgl", len(_WEBGL_PAIRS))
     return _WEBGL_PAIRS[idx]
 
@@ -131,7 +162,7 @@ def build_full_spoof_js(profile_id: str, os_family: str = "windows",
     Returns a <script> body (no wrapper) to be concatenated into
     the lean init script.
     """
-    vendor, renderer = webgl_pair_for(profile_id)
+    vendor, renderer = webgl_pair_for(profile_id, profile_ua=profile_ua)
     fonts = fonts_for(profile_id, os_family)
     fonts_json = json.dumps(fonts)
 

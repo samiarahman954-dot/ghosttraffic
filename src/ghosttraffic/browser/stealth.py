@@ -2849,7 +2849,14 @@ def _build_lean_init_script(profile: Profile, fp: Fingerprint) -> str:
     })
     # v0.12.111 — per-profile hardware variance (safe, no header mismatch)
     from ghosttraffic.browser.hw_variance import build_hw_override_js
-    hw_override_js = build_hw_override_js(getattr(profile, "id", None))
+    # v0.12.126 — pass profile_ua so iPhone profiles get iPhone screen
+    # sizes (390x844 not 1920x1080) and 6 cores not 16.
+    _os_fam = getattr(profile, "os_family", None)
+    _os_fam_val = _os_fam.value if hasattr(_os_fam, "value") else str(_os_fam or "")
+    hw_override_js = build_hw_override_js(
+        getattr(profile, "id", None),
+        profile_ua=getattr(profile, "user_agent", None),
+        os_family=_os_fam_val)
 
     # v0.12.113 — FULL per-profile spoofing (UA, Sec-CH-UA, WebGL, fonts,
     # codecs) per chef's request. Toggle via GT_FULL_SPOOF env (default on).
