@@ -15,7 +15,7 @@ def test_smartlink_default_lowered():
 
 
 def test_routes_campaign_create_low_default():
-    body = open("src/ghosttraffic/api/routes.py").read()
+    body = open("src/ghosttraffic/api/routes.py", encoding="utf-8").read()
     assert "smartlink_click_probability: float = 0.10" in body or \
         "smartlink_click_probability: float = 0.08" in body
 
@@ -53,7 +53,7 @@ def test_home_url_invalid_returns_none():
 
 
 def test_runner_integrates_home_first():
-    body = open("src/ghosttraffic/journeys/runner.py").read()
+    body = open("src/ghosttraffic/journeys/runner.py", encoding="utf-8").read()
     assert "should_home_first" in body
     assert "browse_home_and_click_into_post" in body
     assert "home_url_for" in body

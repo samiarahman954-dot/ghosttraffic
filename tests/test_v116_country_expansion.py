@@ -65,7 +65,7 @@ def test_smartproxy_covers_new_countries():
 
 
 def test_router_health_iterates_new_countries():
-    body = open("src/ghosttraffic/proxies/router.py").read()
+    body = open("src/ghosttraffic/proxies/router.py", encoding="utf-8").read()
     for cc in ("BG", "CH", "DJ", "FI"):
         assert f'"{cc}"' in body, f"router country loop missing {cc}"
 

@@ -8,7 +8,7 @@ sys.path.insert(0, "src")
 
 
 def test_campaigns_ui_has_pool_field():
-    body = open("ui/renderer/components/Campaigns.tsx").read()
+    body = open("ui/renderer/components/Campaigns.tsx", encoding="utf-8").read()
     assert "target_urls_pool" in body
     assert "one per line" in body.lower() or \
         "one per line" in body
@@ -17,28 +17,28 @@ def test_campaigns_ui_has_pool_field():
 def test_campaigns_ui_removed_old_two_fields():
     """The two separate Target URL + Extra URLs <Field> components
     should be gone from the render block (replaced by FieldTextarea)."""
-    body = open("ui/renderer/components/Campaigns.tsx").read()
+    body = open("ui/renderer/components/Campaigns.tsx", encoding="utf-8").read()
     # Old rendering lines should be gone
     assert '<Field label="Target URL" tip={TIP.target_url}' not in body
     assert '<Field label="Extra target URLs' not in body
 
 
 def test_campaigns_ui_has_textarea_component():
-    body = open("ui/renderer/components/Campaigns.tsx").read()
+    body = open("ui/renderer/components/Campaigns.tsx", encoding="utf-8").read()
     assert "function FieldTextarea" in body or \
         "const FieldTextarea" in body
     assert "<FieldTextarea" in body
 
 
 def test_campaigns_ui_split_url_pool_helper():
-    body = open("ui/renderer/components/Campaigns.tsx").read()
+    body = open("ui/renderer/components/Campaigns.tsx", encoding="utf-8").read()
     assert "splitUrlPool" in body
     # Splits on both newlines AND commas
     assert "[\\n,]+" in body or r"/[\n,]+/" in body
 
 
 def test_campaigns_ui_save_uses_first_as_primary():
-    body = open("ui/renderer/components/Campaigns.tsx").read()
+    body = open("ui/renderer/components/Campaigns.tsx", encoding="utf-8").read()
     # First URL goes to target_url, rest to target_urls_extra
     assert "const [primary, ...extra]" in body
     assert "target_url: primary" in body
@@ -46,7 +46,7 @@ def test_campaigns_ui_save_uses_first_as_primary():
 
 
 def test_campaigns_ui_load_combines_urls():
-    body = open("ui/renderer/components/Campaigns.tsx").read()
+    body = open("ui/renderer/components/Campaigns.tsx", encoding="utf-8").read()
     # When loading existing campaign, combine target_url + extras into pool
     assert "target_urls_pool: pool" in body
     assert "target_urls_extra ?? []" in body
@@ -76,6 +76,6 @@ def test_backend_rotation_still_works():
 
 
 def test_validation_rejects_empty_pool():
-    body = open("ui/renderer/components/Campaigns.tsx").read()
+    body = open("ui/renderer/components/Campaigns.tsx", encoding="utf-8").read()
     # Save should error if urls.length === 0
     assert "urls.length === 0" in body

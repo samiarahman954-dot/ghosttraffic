@@ -24,39 +24,39 @@ def test_scroll_default_slower():
 
 
 def test_scroll_tick_pause_slower():
-    body = open("src/ghosttraffic/behavior/scroll.py").read()
+    body = open("src/ghosttraffic/behavior/scroll.py", encoding="utf-8").read()
     # First tick pause now 110ms baseline (was 32ms)
     assert "gauss(110" in body or "max(60.0, rng.gauss(110" in body
 
 
 def test_target_first_pause_longer():
-    body = open("src/ghosttraffic/journeys/target.py").read()
+    body = open("src/ghosttraffic/journeys/target.py", encoding="utf-8").read()
     # Was 2.0, 6.0 — now 3.5, 8.0
     assert "rng.uniform(3.5, 8.0)" in body
 
 
 def test_target_scroll_amount_reduced():
-    body = open("src/ghosttraffic/journeys/target.py").read()
+    body = open("src/ghosttraffic/journeys/target.py", encoding="utf-8").read()
     # Was 0.35, 0.90 of viewport — now 0.20, 0.55
     assert 'vp["height"] * 0.20' in body
     assert 'vp["height"] * 0.55' in body
 
 
 def test_target_pre_scroll_pause():
-    body = open("src/ghosttraffic/journeys/target.py").read()
+    body = open("src/ghosttraffic/journeys/target.py", encoding="utf-8").read()
     # New pre-scroll micro pause 200-550ms
     assert "rng.uniform(200, 550)" in body
 
 
 def test_target_cursor_drift_on_arrival():
-    body = open("src/ghosttraffic/journeys/target.py").read()
+    body = open("src/ghosttraffic/journeys/target.py", encoding="utf-8").read()
     assert "mouse.move" in body
     # Movement right after first_pause setup
     assert "steps=rng.randint(6, 14)" in body
 
 
 def test_home_first_uses_smooth_scrolls():
-    body = open("src/ghosttraffic/behavior/multi_page_journey.py").read()
+    body = open("src/ghosttraffic/behavior/multi_page_journey.py", encoding="utf-8").read()
     # No more giant 0.3 + 0.4 viewport jumps
     assert "innerHeight * 0.3" not in body
     assert "innerHeight * 0.4" not in body
@@ -66,7 +66,7 @@ def test_home_first_uses_smooth_scrolls():
 
 
 def test_home_first_pre_click_hover():
-    body = open("src/ghosttraffic/behavior/multi_page_journey.py").read()
+    body = open("src/ghosttraffic/behavior/multi_page_journey.py", encoding="utf-8").read()
     assert "scroll_into_view_if_needed" in body
     assert "rng.uniform(400, 900)" in body
     # Cursor move to button before click
@@ -74,13 +74,13 @@ def test_home_first_pre_click_hover():
 
 
 def test_google_arrival_pause():
-    body = open("src/ghosttraffic/journeys/entries/google.py").read()
+    body = open("src/ghosttraffic/journeys/entries/google.py", encoding="utf-8").read()
     # Human arrival: 1.5-4s pause before typing
     assert "rng.uniform(1500, 4000)" in body
 
 
 def test_google_serp_scan_pause():
-    body = open("src/ghosttraffic/journeys/entries/google.py").read()
+    body = open("src/ghosttraffic/journeys/entries/google.py", encoding="utf-8").read()
     # 2-5s eye scan + 400-900ms click hover
     assert "rng.uniform(2000, 5000)" in body
     assert "rng.uniform(400, 900)" in body
