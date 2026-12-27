@@ -12,6 +12,8 @@ const TIP: Record<string, string> = {
     'Where every session lands. For Adsterra smartlinks, paste the Smartlink URL (COPY LINK button in Adsterra dashboard). For your own site, the full https:// URL.',
   target_urls_extra:
     'Extra URLs the runner rotates through. Comma-separated. Leave empty to always use the main Target URL. Use when you want to spread traffic across 2-3 landing pages that count for the same offer.',
+  target_urls_pool:
+    'Chef er URL pool — one URL per line (or comma-separated). Each session randomly picks ONE from this list. First URL is the primary (used for referrer logic). Example (for a blog):\n  https://chefsite.com/\n  https://chefsite.com/post-1/\n  https://chefsite.com/post-2/\n  https://chefsite.com/category/news/\n\nRecommendation: 8-15 URLs mixing home + posts + category pages. Spreads impressions naturally across the site.',
   smartlink_selector:
     'CSS selector of a clickable smartlink element ON the target page. Example: "a.cta-btn". Only used when the target is your blog/landing — NOT when target IS the smartlink. For Adsterra smartlink-only campaigns, leave empty.',
   smartlink_url:
@@ -46,8 +48,11 @@ export function Campaigns() {
   const { push } = useToast();
   const [items, setItems] = useState<any[]>([]);
   const [form, setForm] = useState<any>({
-    id: '', name: '', target_url: '',
-    target_urls_extra: '',
+    id: '', name: '',
+    // v0.12.119 — unified multi-URL pool (one per line). Replaces
+    // separate target_url + target_urls_extra fields in the UI.
+    // Save splits first-line → target_url, rest → target_urls_extra.
+    target_urls_pool: '',
     smartlink_selector: '', smartlink_url: '',
     target_keywords: '', target_dwell_seconds_min: 90,
     target_dwell_seconds_max: 300, smartlink_click_probability: 0.6,
@@ -74,16 +79,25 @@ export function Campaigns() {
   function intList(s: string): number[] {
     return splitList(s).map(n => +n).filter(n => !Number.isNaN(n));
   }
+  // v0.12.119 — split URL pool text (lines + commas) into [primary, ...rest]
+  function splitUrlPool(s: string): string[] {
+    return (s || '')
+      .split(/[\n,]+/)
+      .map(x => x.trim())
+      .filter(Boolean);
+  }
 
   async function save() {
-    if (!form.id || !form.target_url) {
-      push('err', 'ID and Target URL are required');
+    const urls = splitUrlPool(form.target_urls_pool);
+    if (!form.id || urls.length === 0) {
+      push('err', 'ID and at least one Target URL are required');
       return;
     }
+    const [primary, ...extra] = urls;
     const r = await runAction(push, `Save campaign "${form.id}"`, () =>
       api.campaignCreate({
-        id: form.id, name: form.name || form.id, target_url: form.target_url,
-        target_urls_extra: splitList(form.target_urls_extra),
+        id: form.id, name: form.name || form.id, target_url: primary,
+        target_urls_extra: extra,
         smartlink_selector: form.smartlink_selector || null,
         smartlink_url: form.smartlink_url || null,
         target_keywords: splitList(form.target_keywords),
@@ -134,12 +148,20 @@ export function Campaigns() {
             onChange={v => setForm({ ...form, id: v })} />
           <Field label="Name" tip={TIP.name} value={form.name}
             onChange={v => setForm({ ...form, name: v })} />
-          <Field label="Target URL" tip={TIP.target_url} value={form.target_url}
-            onChange={v => setForm({ ...form, target_url: v })} />
-          <Field label="Extra target URLs (comma-sep, rotates)"
-            tip={TIP.target_urls_extra}
-            value={form.target_urls_extra}
-            onChange={v => setForm({ ...form, target_urls_extra: v })} />
+          <div className="col-span-2">
+            <FieldTextarea
+              label="Target URLs (one per line — randomly picked per session)"
+              tip={TIP.target_urls_pool}
+              rows={6}
+              placeholder={
+                "https://cyberanowar.xyz/\n" +
+                "https://cyberanowar.xyz/post-1/\n" +
+                "https://cyberanowar.xyz/post-2/\n" +
+                "https://cyberanowar.xyz/category/news/"
+              }
+              value={form.target_urls_pool}
+              onChange={v => setForm({ ...form, target_urls_pool: v })} />
+          </div>
           <Field label="Smartlink CSS selector"
             tip={TIP.smartlink_selector}
             value={form.smartlink_selector}
@@ -251,11 +273,13 @@ export function Campaigns() {
                   <button className="btn-ghost"
                     title="Load this campaign into the Create form above. Edit fields then click Save — the campaign is overwritten (same ID)."
                     onClick={() => {
+                      // v0.12.119 — combine target_url + extras into pool
+                      const pool = [c.target_url, ...(c.target_urls_extra ?? [])]
+                        .filter(Boolean).join('\n');
                       setForm({
                         id: c.id,
                         name: c.name ?? '',
-                        target_url: c.target_url ?? '',
-                        target_urls_extra: (c.target_urls_extra ?? []).join('\n'),
+                        target_urls_pool: pool,
                         target_keywords: (c.target_keywords ?? c.keywords ?? []).join(', '),
                         smartlink_url: c.smartlink_url ?? '',
                         smartlink_selector: c.smartlink_selector ?? '',
@@ -317,6 +341,25 @@ function Field({ label, tip, value, onChange }:
       </div>
       <input className="input" value={value}
         onChange={e => onChange(e.target.value)} />
+    </label>
+  );
+}
+
+// v0.12.119 — multi-line field for URL pool (one per line).
+function FieldTextarea({ label, tip, value, onChange, rows = 4,
+                         placeholder }:
+  { label: string; tip?: string; value: any;
+    onChange: (v: any) => void; rows?: number; placeholder?: string }) {
+  return (
+    <label className="block" title={tip}>
+      <div className="text-slate-400 text-xs mb-1 flex items-center gap-1">
+        <span>{label}</span>
+        {tip && <HelpBadge text={tip} />}
+      </div>
+      <textarea className="input font-mono text-xs" rows={rows}
+                value={value}
+                placeholder={placeholder}
+                onChange={e => onChange(e.target.value)} />
     </label>
   );
 }
