@@ -346,12 +346,17 @@ class Worker:
                     log.debug("proxy_usage record skipped: %r", e)
 
             with db_session() as s:
+                # v0.12.129 — set ended_at now that the session is
+                # finished; previously left NULL so Flow Check and any
+                # future duration query saw bad data.
+                _now = datetime.now(timezone.utc)
                 session_row = ProfileSession(
                     id=session_uuid,
                     profile_id=pid,
                     campaign_id=job.campaign_id,
                     target_url=camp.target_url,
                     outcome="success" if result.success else "fail",
+                    ended_at=_now,
                     impressions=result.impressions,
                     smartlink_clicks=result.smartlink_clicks,
                     dwell_seconds=result.dwell_seconds,

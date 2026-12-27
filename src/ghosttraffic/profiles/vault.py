@@ -1,11 +1,21 @@
 from __future__ import annotations
 
+import threading
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Iterable
 
 from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.orm import Session
+
+# v0.12.128 — module-level lock serializes acquire() across workers.
+# SQLite doesn't honour with_for_update(skip_locked=True) (silently
+# no-ops), so two concurrent workers could both see the same profile
+# as unlocked, both write locked_by, and run the same profile in
+# parallel. Lock is held only for the DB read + lock-write (fast),
+# not during the session work itself (which releases it immediately
+# after the lock row is committed).
+_ACQUIRE_LOCK = threading.Lock()
 
 from ghosttraffic.config import settings
 from ghosttraffic.db.models import (
@@ -102,6 +112,18 @@ class ProfileVault:
     def acquire(self, worker_id: str, *, state: ProfileState = ProfileState.active,
                 country: str | None = None,
                 device_type: DeviceType | None = None) -> Profile | None:
+        # v0.12.128 — serialize with_for_update-less SQLite: hold the
+        # module lock while we read-then-write the lock row so two
+        # workers can't race on the same profile.
+        with _ACQUIRE_LOCK:
+            return self._acquire_locked(worker_id, state=state,
+                                          country=country,
+                                          device_type=device_type)
+
+    def _acquire_locked(self, worker_id: str, *,
+                          state: ProfileState = ProfileState.active,
+                          country: str | None = None,
+                          device_type: DeviceType | None = None) -> Profile | None:
         now = datetime.now(timezone.utc)
         # Minimum 1h between sessions. Per-profile power-law cooldown
         # (1h-48h) applied in post-filter below so real distribution

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import logging
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
@@ -27,7 +27,7 @@ def export_bundle() -> JSONResponse:
     only, no in-flight state)."""
     bundle: dict[str, Any] = {
         "version": "1",
-        "exported_at": datetime.utcnow().isoformat() + "Z",
+        "exported_at": datetime.now(timezone.utc).isoformat(),
     }
     try:
         from ghosttraffic.api.settings_routes import _read_env

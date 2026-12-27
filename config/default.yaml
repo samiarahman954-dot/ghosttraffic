@@ -1,18 +1,32 @@
 generator:
   total_profiles: 100
-  mobile_share: 0.80
-  desktop_share: 0.20
+  # v0.12.128 — synced with chef's target: iOS 80%, Android 10%,
+  # Samsung/other 5%, desktop 5%. Previous YAML was stale (mobile
+  # 80%, Android chrome 55% of mobile) and overrode the Python
+  # defaults so chef was getting the wrong distribution.
+  # Match: 0.95 * 0.842 = 0.80 (iOS), 0.95 * 0.105 = 0.10 (Android),
+  # 0.95 * 0.053 = 0.05 (Samsung/other), 0.05 = desktop.
+  mobile_share: 0.95
+  desktop_share: 0.05
   tablet_share: 0.00
+  # v0.12.129 — synced with Python DEFAULT_GEO_WEIGHTS: 9-country mix
+  # covering Tier-1 anglophone (US/GB/CA/AU) + Tier-1 Europe (DE/CH/FI)
+  # + Tier-2 Europe (BG) + low-volume geo-diversity (DJ) so traffic
+  # doesn't all come from one country (single-country spam signal).
   geo_distribution:
-    US: 0.55
-    GB: 0.15
-    CA: 0.10
-    AU: 0.08
-    DE: 0.12
+    US: 0.40
+    GB: 0.12
+    CA: 0.08
+    AU: 0.07
+    DE: 0.10
+    CH: 0.06
+    FI: 0.05
+    BG: 0.07
+    DJ: 0.05
   mobile_browsers:
-    chrome_android: 0.55
-    safari_ios: 0.40
-    samsung_internet: 0.05
+    safari_ios: 0.842
+    chrome_android: 0.105
+    samsung_internet: 0.053
   desktop_browsers:
     chrome: 0.70
     safari: 0.15

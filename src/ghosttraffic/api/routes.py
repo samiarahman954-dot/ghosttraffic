@@ -86,7 +86,7 @@ _pool_task: asyncio.Task | None = None
 
 @router.get("/health")
 def health() -> dict:
-    return {"ok": True, "version": "0.12.127"}
+    return {"ok": True, "version": "0.12.129"}
 
 
 class ProfileGenRequest(BaseModel):
@@ -586,7 +586,7 @@ def debug_system() -> dict:
                          "DATABASE_URL", "REDIS_URL",
                          "PLAYWRIGHT_BROWSERS_PATH"}]
     return {
-        "version": "0.12.127",
+        "version": "0.12.129",
         "python": sys.version.split()[0],
         "platform": platform.platform(),
         "user": getpass.getuser(),
@@ -673,6 +673,7 @@ def power_stats() -> dict:
 
 
 @router.post("/audit/full-scan")
+@_safe
 async def audit_full_scan(country: str = "US") -> dict:
     """Run complete leak-guard scan: 7 checks in one call.
 
@@ -754,7 +755,7 @@ def stealth_status() -> dict:
     else:
         verdict = f"incomplete — {req_total - req_active} required layers inactive"
     return {
-        "version": "0.12.127",
+        "version": "0.12.129",
         "layers": all_layers,
         "required_active": req_active,
         "required_total": req_total,

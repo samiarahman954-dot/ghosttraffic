@@ -669,9 +669,13 @@ _STEALTH_TEMPLATE = r"""
   }
 
   // ---- Canvas -------------------------------------------------------------
+  // v0.12.128 — PRNG MUST reset on every toDataURL/getImageData call,
+  // else identical canvas content produces different dataURLs across
+  // calls — fingerprinters detect this by rendering the same pattern
+  // twice and comparing dataURLs (real Chrome returns identical bytes).
   (function patchCanvas(){
-    const seed = (FP.canvas_noise_r << 24) | (FP.canvas_noise_g << 16)
-                 | (FP.canvas_noise_b << 8) | FP.canvas_noise_a;
+    const baseSeed = ((FP.canvas_noise_r << 24) | (FP.canvas_noise_g << 16)
+                 | (FP.canvas_noise_b << 8) | FP.canvas_noise_a) || 1;
     function mulberry32(a){
       return function(){
         a |= 0; a = a + 0x6D2B79F5 | 0;
@@ -680,11 +684,25 @@ _STEALTH_TEMPLATE = r"""
         return ((t ^ t >>> 14) >>> 0) / 4294967296;
       };
     }
-    const prng = mulberry32(seed || 1);
     const origToDataURL = HTMLCanvasElement.prototype.toDataURL;
     const origGetImageData = CanvasRenderingContext2D.prototype.getImageData;
     const origMeasureText = CanvasRenderingContext2D.prototype.measureText;
-    function jitter(imageData){
+    // Hash canvas dimensions + content hash for per-call determinism
+    function contentSeed(canvas, imgData){
+      let h = baseSeed;
+      h = ((h << 5) - h + canvas.width) | 0;
+      h = ((h << 5) - h + canvas.height) | 0;
+      // Sample a few pixels to tie seed to content (not whole buffer
+      // for perf). Same content = same seed = same noise.
+      const d = imgData.data;
+      const step = Math.max(1, (d.length / 256) | 0);
+      for (let i = 0; i < d.length; i += step * 4) {
+        h = ((h << 5) - h + d[i] + d[i+1] + d[i+2]) | 0;
+      }
+      return h || 1;
+    }
+    function jitter(imageData, canvas){
+      const prng = mulberry32(contentSeed(canvas, imageData));
       const d = imageData.data;
       const maxR = FP.canvas_noise_r, maxG = FP.canvas_noise_g,
             maxB = FP.canvas_noise_b, maxA = FP.canvas_noise_a;
@@ -702,14 +720,14 @@ _STEALTH_TEMPLATE = r"""
     }
     CanvasRenderingContext2D.prototype.getImageData = function(x,y,w,h){
       const imd = origGetImageData.call(this, x, y, w, h);
-      return jitter(imd);
+      return jitter(imd, this.canvas);
     };
     HTMLCanvasElement.prototype.toDataURL = function(...args){
       try {
         const ctx = this.getContext('2d');
         if (ctx) {
           const imd = origGetImageData.call(ctx, 0, 0, this.width, this.height);
-          jitter(imd);
+          jitter(imd, this);
           ctx.putImageData(imd, 0, 0);
         }
       } catch(e){}
@@ -1445,7 +1463,39 @@ _STEALTH_TEMPLATE = r"""
        "WEBGL_debug_shaders","WEBGL_depth_texture","WEBGL_draw_buffers",
        "WEBGL_lose_context","WEBGL_multi_draw"],
     ];
-    const _pickExtList = _realExtLists[(_gtGpuSeed >> 5) % _realExtLists.length];
+    // v0.12.128 — route extension list by the WebGL renderer we claim,
+    // so NVIDIA profiles get NVIDIA ext list, Apple profiles Apple list,
+    // and mobile profiles a mobile-appropriate subset (not NVIDIA RTX
+    // 3060 claiming NVIDIA ext list = OK, but claiming Apple A17 GPU
+    // with Direct3D11 NVIDIA extensions = instant mismatch).
+    const _rendStr = String(FP.webgl_unmasked_renderer || '').toLowerCase();
+    let _pickExtList;
+    if (_rendStr.indexOf('apple') !== -1) {
+      _pickExtList = _realExtLists[2];  // Apple M-series ext list
+    } else if (_rendStr.indexOf('adreno') !== -1 ||
+               _rendStr.indexOf('mali') !== -1 ||
+               _rendStr.indexOf('powervr') !== -1) {
+      // Mobile GPUs expose a smaller, OpenGL ES-style ext set
+      _pickExtList = [
+        "ANGLE_instanced_arrays","EXT_blend_minmax",
+        "EXT_color_buffer_half_float","EXT_disjoint_timer_query",
+        "EXT_frag_depth","EXT_shader_texture_lod",
+        "EXT_texture_filter_anisotropic","EXT_sRGB",
+        "KHR_parallel_shader_compile","OES_element_index_uint",
+        "OES_fbo_render_mipmap","OES_standard_derivatives",
+        "OES_texture_float","OES_texture_float_linear",
+        "OES_texture_half_float","OES_texture_half_float_linear",
+        "OES_vertex_array_object","WEBGL_color_buffer_float",
+        "WEBGL_compressed_texture_etc","WEBGL_compressed_texture_astc",
+        "WEBGL_debug_renderer_info","WEBGL_debug_shaders",
+        "WEBGL_depth_texture","WEBGL_draw_buffers","WEBGL_lose_context"
+      ];
+    } else if (_rendStr.indexOf('intel') !== -1) {
+      _pickExtList = _realExtLists[1];  // Intel integrated
+    } else {
+      // Default = NVIDIA (most common desktop GPU)
+      _pickExtList = _realExtLists[0];
+    }
     function patchGL(proto) {
       if (!proto || !proto.getSupportedExtensions) return;
       proto.getSupportedExtensions = function() {
