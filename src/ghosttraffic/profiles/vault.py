@@ -167,9 +167,15 @@ class ProfileVault:
             if c.last_seen is None:
                 ready.append(c)
                 continue
-            seed_rng = _r.Random(str(c.id) + c.last_seen.isoformat())
+            # v0.12.124 — normalize naive datetimes (older DB rows,
+            # SQLite via SQLAlchemy returns naive) to aware UTC so the
+            # subtraction below never raises TypeError.
+            last_seen = c.last_seen
+            if last_seen.tzinfo is None:
+                last_seen = last_seen.replace(tzinfo=timezone.utc)
+            seed_rng = _r.Random(str(c.id) + last_seen.isoformat())
             needed_h = cooldown_for_profile(seed_rng)
-            elapsed_h = (now - c.last_seen).total_seconds() / 3600.0
+            elapsed_h = (now - last_seen).total_seconds() / 3600.0
             if elapsed_h >= needed_h:
                 ready.append(c)
         if not ready:
