@@ -74,6 +74,18 @@ async def enter_via_google(actor: Actor, *, keyword: str,
     # v93: robust consent handling — try up to 3 times
     await _dismiss_google_consent(actor.page, rng)
 
+    # v0.12.118 — human arrival on Google home: look at logo / page,
+    # cursor drifts naturally before deciding to type. 1.5-4s.
+    try:
+        await actor.page.mouse.move(
+            rng.uniform(300, 900),
+            rng.uniform(150, 400),
+            steps=rng.randint(8, 18),
+        )
+    except Exception:
+        pass
+    await actor.page.wait_for_timeout(rng.uniform(1500, 4000))
+
     # Try search box with retries (consent may be still dismissing)
     typed = await actor.type_into(
         'textarea[name="q"], input[name="q"]', keyword, timeout_ms=10_000
@@ -139,14 +151,17 @@ async def enter_via_google(actor: Actor, *, keyword: str,
         idx = min(sample_click_rank(rng), len(valid_links) - 1)
 
     link = valid_links[idx]
-    await actor.page.wait_for_timeout(micro_pause_ms(rng))
+    # v0.12.118 — human SERP behavior: eye scans result titles 2-5s,
+    # then cursor moves to chosen result and hovers before click.
+    await actor.page.wait_for_timeout(rng.uniform(2000, 5000))
     try:
         box = await link.bounding_box()
         if box:
             await actor.move_to(box["x"] + box["width"] / 2,
                                  box["y"] + box["height"] / 2,
                                  target_w=box["width"])
-        await actor.page.wait_for_timeout(micro_pause_ms(rng))
+        # Hover 400-900ms (eye confirms correct link, hand steadies).
+        await actor.page.wait_for_timeout(rng.uniform(400, 900))
         await link.click()
         try:
             await actor.page.wait_for_load_state(

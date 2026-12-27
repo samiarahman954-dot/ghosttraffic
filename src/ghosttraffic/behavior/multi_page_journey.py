@@ -72,14 +72,33 @@ async def browse_home_and_click_into_post(page, rng: random.Random,
     except Exception as e:
         log.debug("home_first: home nav failed %s: %r", home_url, e)
         return False
-    # Dwell on home: scroll, read 20-40s
+    # v0.12.118 — human-paced home browsing. Previously used two big
+    # window.scrollBy jumps which looked bot-fast to chef watching.
+    # Now: arrival pause, smaller scroll bites, variable read pauses,
+    # occasional cursor hover over a heading.
     try:
-        await page.evaluate(
-            "window.scrollBy(0, window.innerHeight * 0.3)")
-        await page.wait_for_timeout(rng.uniform(5_000, 10_000))
-        await page.evaluate(
-            "window.scrollBy(0, window.innerHeight * 0.4)")
-        await page.wait_for_timeout(rng.uniform(5_000, 10_000))
+        # Arrival: eye adjusts to the home page 3-7s.
+        await page.wait_for_timeout(rng.uniform(3_000, 7_000))
+        # 3-5 small scroll bites over ~20-35s.
+        n_scrolls = rng.randint(3, 5)
+        for _ in range(n_scrolls):
+            # Small bite: 20-45% of viewport.
+            await page.evaluate(
+                f"window.scrollBy({{top: {rng.randint(140, 420)},"
+                f" left: 0, behavior: 'smooth'}})"
+            )
+            # Variable read pause 4-9s between bites.
+            await page.wait_for_timeout(rng.uniform(4_000, 9_000))
+            # Rare short cursor drift (humans move the mouse while reading).
+            if rng.random() < 0.35:
+                try:
+                    await page.mouse.move(
+                        rng.uniform(100, 700),
+                        rng.uniform(150, 600),
+                        steps=rng.randint(4, 10),
+                    )
+                except Exception:
+                    pass
     except Exception:
         pass
     # Find link to target post on home
@@ -92,6 +111,24 @@ async def browse_home_and_click_into_post(page, rng: random.Random,
                 sel = f'a[href*="{target_slug}"]'
                 btn = await page.query_selector(sel)
                 if btn and await btn.is_visible():
+                    # v0.12.118 — pre-click human delay: scroll link
+                    # into view, hover 400-900ms (eye reads title, cursor
+                    # settles), then click.
+                    try:
+                        await btn.scroll_into_view_if_needed(timeout=3_000)
+                    except Exception:
+                        pass
+                    try:
+                        box = await btn.bounding_box()
+                        if box:
+                            await page.mouse.move(
+                                box["x"] + box["width"] * rng.uniform(0.3, 0.7),
+                                box["y"] + box["height"] * rng.uniform(0.3, 0.7),
+                                steps=rng.randint(10, 20),
+                            )
+                    except Exception:
+                        pass
+                    await page.wait_for_timeout(rng.uniform(400, 900))
                     await btn.click(timeout=5_000)
                     await page.wait_for_load_state(
                         "domcontentloaded", timeout=15_000)
@@ -205,13 +242,19 @@ async def visit_internal_pages(page, rng: random.Random,
         except Exception as e:
             log.debug("multi-page nav failed %s: %r", next_url, e)
             continue
-        # Dwell 10-30s reading the page
-        dwell_s = rng.uniform(10.0, 30.0)
+        # v0.12.118 — Dwell 12-30s with 2-3 small human-paced scrolls.
+        # Previous one big 0.4-viewport jump looked bot-fast.
+        dwell_s = rng.uniform(12.0, 30.0)
         try:
-            # Light scroll during dwell
-            await page.evaluate(
-                "window.scrollBy(0, window.innerHeight * 0.4)")
-            await page.wait_for_timeout(dwell_s * 1000)
+            n_scrolls = rng.randint(2, 3)
+            per_scroll_dwell = dwell_s / (n_scrolls + 1)
+            await page.wait_for_timeout(per_scroll_dwell * 1000)
+            for _ in range(n_scrolls):
+                await page.evaluate(
+                    f"window.scrollBy({{top: {rng.randint(140, 360)},"
+                    f" left: 0, behavior: 'smooth'}})"
+                )
+                await page.wait_for_timeout(per_scroll_dwell * 1000)
         except Exception:
             pass
         visited += 1

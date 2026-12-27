@@ -56,7 +56,19 @@ async def on_target(actor: Actor, *, min_seconds: int, max_seconds: int,
                             if rng.random() < _popunder_click_prob()
                             else -1.0)
 
-    first_pause = rng.uniform(2.0, 6.0)
+    # v0.12.118 — human arrival: eye adjusts to page 3-8s, maybe
+    # cursor drifts slightly. Previous 2-6s was mechanical.
+    first_pause = rng.uniform(3.5, 8.0)
+    try:
+        # Micro cursor drift during initial read (humans don't freeze
+        # the pointer the instant a page loads).
+        await actor.page.mouse.move(
+            rng.uniform(80, vp["width"] * 0.6),
+            rng.uniform(100, vp["height"] * 0.4),
+            steps=rng.randint(6, 14),
+        )
+    except Exception:
+        pass
     await actor.page.wait_for_timeout(first_pause * 1000)
     elapsed += first_pause
 
@@ -68,9 +80,16 @@ async def on_target(actor: Actor, *, min_seconds: int, max_seconds: int,
             except Exception as e:
                 log.debug("safe_background_click failed: %r", e)
             popunder_clicked = True
-        scroll_amt = rng.uniform(vp["height"] * 0.35, vp["height"] * 0.90)
+        # v0.12.118 — scroll amount reduced from 35-90% to 20-55% of
+        # viewport. Chef watching the browser reported scrolls looked
+        # bot-fast (big one-shot jumps). Smaller bites + longer reads
+        # match real reading tempo.
+        scroll_amt = rng.uniform(vp["height"] * 0.20, vp["height"] * 0.55)
+        # v0.12.118 — pre-scroll micro pause (eye finishes reading
+        # line → finger moves to wheel).
+        await actor.page.wait_for_timeout(rng.uniform(200, 550))
         await actor.scroll(scroll_amt)
-        elapsed += 0.6
+        elapsed += 0.9
 
         # v0.12.109 — Layer 2 variance: use session-style reading pause
         # distribution instead of uniform 4-12s. Fall back to uniform
