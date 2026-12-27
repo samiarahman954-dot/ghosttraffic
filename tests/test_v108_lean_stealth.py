@@ -11,9 +11,16 @@ import sys
 sys.path.insert(0, "src")
 
 
-def test_context_options_chrome_mode_strips_ua(monkeypatch):
-    """When GT_USE_CHROME=1, context_options should NOT override UA."""
+def test_context_options_chrome_mode_sets_ua_v127(monkeypatch):
+    """v0.12.127 — Chrome mode now DOES override UA so JS + HTTP agree.
+
+    Previous strategy (v108) said "let Chrome be itself" which only
+    works for a single-identity farm. Chef rotates iPhone/Android/
+    Desktop profiles on a Windows PC, so Chrome's natural UA
+    (Chrome Windows) mismatches every mobile profile. Fix: match
+    all surfaces per profile."""
     monkeypatch.setenv("GT_USE_CHROME", "1")
+    monkeypatch.setenv("GT_FULL_SPOOF", "1")
     from ghosttraffic.browser.launcher import context_options
     from types import SimpleNamespace
     from enum import Enum
@@ -33,9 +40,8 @@ def test_context_options_chrome_mode_strips_ua(monkeypatch):
         geo_lat=40.7, geo_lng=-74.0,
     )
     opts = context_options(profile, lease=None)
-    # LEAN mode: no user_agent override
-    assert "user_agent" not in opts, (
-        "Chrome mode must NOT set user_agent — let Chrome use its own")
+    # v127: UA now set so navigator.userAgent matches HTTP UA
+    assert opts.get("user_agent") == "Mozilla/5.0 CUSTOM"
     # LEAN mode: no viewport override for desktop
     assert "viewport" not in opts, (
         "Chrome mode must NOT fix desktop viewport")

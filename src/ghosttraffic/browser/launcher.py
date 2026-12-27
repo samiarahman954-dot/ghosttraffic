@@ -184,12 +184,14 @@ def context_options(profile: Profile, lease: ProxyLease | None,
                     storage_state: dict | None = None) -> dict[str, Any]:
     is_mobile = profile.device_type.value == "mobile"
     # v0.12.108 — LEAN MODE when using real Chrome binary.
-    # Patchright maintainers specifically recommend: when channel="chrome"
-    # is on, DO NOT override user_agent, client hints, viewport, etc.
-    # Reason: real Chrome sends natural UA + consistent Sec-CH-UA headers.
-    # If we override UA but Chrome still sends its real Sec-CH-UA, ad
-    # networks see the mismatch and flag it as automation. Let Chrome
-    # be itself — Patchright already handles the webdriver leak.
+    # Patchright recommended: with channel="chrome", let Chrome send
+    # its natural UA so UA + Sec-CH-UA stay in sync.
+    # v0.12.127 — revised: chef's PC is Windows but we rotate mobile
+    # iOS/Android profiles. "Let Chrome be itself" would send Chrome
+    # Windows UA on every profile, defeating per-profile identity.
+    # Instead we now override UA + Sec-CH-UA + userAgentData together,
+    # so all three surfaces agree (HTTP header + JS navigator.userAgent
+    # + Sec-CH-UA client hints). GT_FULL_SPOOF=1 turns this on.
     import os as _os
     raw_uc = _os.environ.get("GT_USE_CHROME", "1").strip().lower()
     chrome_mode = raw_uc not in ("0", "false", "no", "off")
@@ -266,11 +268,29 @@ def context_options(profile: Profile, lease: ProxyLease | None,
         except Exception:
             pass
         opts["extra_http_headers"] = headers
+        # v0.12.127 — also set user_agent on the Playwright context so
+        # navigator.userAgent (JS side) matches the UA we send in HTTP
+        # headers. Without this, JS reads Chrome's natural UA while
+        # HTTP sends profile.user_agent — instant mismatch for mobile
+        # profiles running on chef's Windows PC (JS says Chrome
+        # Windows, HTTP says iPhone Safari).
+        try:
+            from ghosttraffic.browser.full_spoof import is_full_spoof_enabled
+            if is_full_spoof_enabled():
+                opts["user_agent"] = profile.user_agent
+        except Exception:
+            pass
         if is_mobile:
             opts["has_touch"] = True
             opts["is_mobile"] = True
             opts["viewport"] = {"width": profile.screen_width,
                                 "height": profile.screen_height}
+            # Mobile pixel ratio is typically 2-3 (iPhone) or 2.5-3.5
+            # (Android), not 1 (desktop default). Set it so Screen.*
+            # and window.devicePixelRatio agree.
+            dpr = getattr(profile, "device_pixel_ratio", None)
+            if dpr and dpr > 1:
+                opts["device_scale_factor"] = dpr
         # Desktop: let Chrome use natural viewport (no override)
     else:
         # FULL mode (Chromium bundled): need every override to spoof

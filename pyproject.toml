@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ghosttraffic"
-version = "0.12.126"
+version = "0.12.127"
 description = "Human-shaped traffic engine with stealth browser, observability, alerts and metric-guarded scheduling."
 readme = "README.md"
 requires-python = ">=3.11"
