@@ -52,7 +52,10 @@ def test_hw_override_js_valid():
     js = build_hw_override_js("test-profile")
     assert "hardwareConcurrency" in js
     assert "deviceMemory" in js
-    assert "Screen.prototype" in js
+    # v0.12.130: Screen.prototype removed — caused viewport mismatch
+    # (chef's SitePulse CSV 2026-12-27 caught it). Screen now sourced
+    # from profile.screen_width via Playwright viewport + stealth.py.
+    assert "Screen.prototype" not in js
     # Braces balanced
     assert js.count("{") == js.count("}")
 
@@ -118,6 +121,9 @@ def test_lean_script_includes_hw_override():
         from ghosttraffic.browser.stealth import _build_lean_init_script
         js = _build_lean_init_script(profile, fp)
         assert "hardwareConcurrency" in js
-        assert "Screen.prototype" in js
+        # v0.12.130: Screen.prototype dropped from hw_variance. The
+        # lean script still has screen override from stealth.py's main
+        # body (sources from profile.screen_width).
+        assert "screen" in js.lower()
     finally:
         os.environ.pop("GT_USE_CHROME", None)

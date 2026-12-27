@@ -200,6 +200,15 @@ def build_full_spoof_js(profile_id: str, os_family: str = "windows",
         mobile_b = False
 
     # Sec-CH-UA brands (must match UA Chrome version)
+    # v0.12.130 — iOS/Safari profiles must NOT expose navigator.userAgentData.
+    # Real iOS Safari/macOS Safari have `navigator.userAgentData === undefined`.
+    # Chef's SitePulse CSV (2026-12-27) caught this: iOS profiles reporting
+    # "Chromium 133, Google Chrome 133" brands = instant bot flag.
+    # Detect Safari from UA (no Chrome/ token) and emit a deletion block
+    # instead of the override.
+    is_safari = platform_s in ("iOS",) or (
+        "Safari" in chrome_ua and "Chrome/" not in chrome_ua
+    )
     brands = [
         {"brand": "Chromium", "version": major},
         {"brand": "Google Chrome", "version": major},
@@ -237,33 +246,45 @@ def build_full_spoof_js(profile_id: str, os_family: str = "windows",
   } catch (e) {}
 
   // Sec-CH-UA via navigator.userAgentData
+  // v0.12.130: iOS/Safari profiles must report userAgentData === undefined
+  // (real Safari never exposes this API). _is_safari flag decides whether
+  // we set or delete the property.
   try {
-    Object.defineProperty(Navigator.prototype, 'userAgentData', {
-      get: () => ({
-        brands: _spoof_brands,
-        mobile: _spoof_ua_data.mobile,
-        platform: _spoof_ua_data.platform,
-        getHighEntropyValues: (hints) => Promise.resolve({
+    if (%(is_safari)s) {
+      Object.defineProperty(Navigator.prototype, 'userAgentData', {
+        get: () => undefined, configurable: true,
+      });
+      try { delete Navigator.prototype.userAgentData; } catch(e){}
+      try { delete navigator.userAgentData; } catch(e){}
+    } else {
+      Object.defineProperty(Navigator.prototype, 'userAgentData', {
+        get: () => ({
           brands: _spoof_brands,
           mobile: _spoof_ua_data.mobile,
           platform: _spoof_ua_data.platform,
-          platformVersion: '15.0.0',
-          architecture: 'x86',
-          bitness: '64',
-          model: '',
-          uaFullVersion: _spoof_ua.match(/Chrome\\/([\\d.]+)/)[1],
-          fullVersionList: _spoof_brands.map(b => ({
-            brand: b.brand, version: _spoof_ua.match(/Chrome\\/([\\d.]+)/)[1]
-          })),
+          getHighEntropyValues: (hints) => Promise.resolve({
+            brands: _spoof_brands,
+            mobile: _spoof_ua_data.mobile,
+            platform: _spoof_ua_data.platform,
+            platformVersion: '15.0.0',
+            architecture: 'x86',
+            bitness: '64',
+            model: '',
+            uaFullVersion: (_spoof_ua.match(/Chrome\\/([\\d.]+)/)||[,''])[1],
+            fullVersionList: _spoof_brands.map(b => ({
+              brand: b.brand,
+              version: (_spoof_ua.match(/Chrome\\/([\\d.]+)/)||[,''])[1]
+            })),
+          }),
+          toJSON: () => ({
+            brands: _spoof_brands,
+            mobile: _spoof_ua_data.mobile,
+            platform: _spoof_ua_data.platform,
+          }),
         }),
-        toJSON: () => ({
-          brands: _spoof_brands,
-          mobile: _spoof_ua_data.mobile,
-          platform: _spoof_ua_data.platform,
-        }),
-      }),
-      configurable: true,
-    });
+        configurable: true,
+      });
+    }
   } catch (e) {}
 
   // WebGL vendor/renderer (requires UNMASKED hooks)
@@ -332,6 +353,7 @@ def build_full_spoof_js(profile_id: str, os_family: str = "windows",
         "fonts": fonts_json,
         "vendor": json.dumps(vendor),
         "renderer": json.dumps(renderer),
+        "is_safari": "true" if is_safari else "false",
     }
 
 

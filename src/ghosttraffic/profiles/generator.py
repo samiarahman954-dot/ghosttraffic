@@ -71,7 +71,14 @@ class ProfileGenerator:
         os_version = self._pick(device.os_versions)
 
         if family == "safari_ios":
-            safari_ver, webkit_ver = self._pick(SAFARI_IOS_VERSIONS)
+            # v0.12.130 — Safari version must match iOS version. Chef's
+            # SitePulse CSV caught UA saying "iOS 18.1" with "Safari 17.0"
+            # (impossible — iOS 18 ships Safari 18). Lookup by os_version
+            # instead of independent random pick.
+            _ios_safari = {v: (v, wv) for v, wv in SAFARI_IOS_VERSIONS}
+            safari_ver, webkit_ver = _ios_safari.get(
+                os_version, SAFARI_IOS_VERSIONS[-1]
+            )
             ua = build_safari_ios_ua(os_version, safari_ver, webkit_ver)
             browser, browser_ver = "safari_ios", safari_ver
         elif family == "samsung_internet":

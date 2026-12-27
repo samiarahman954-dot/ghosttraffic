@@ -143,7 +143,15 @@ def hardware_variance(profile_id: str | None,
 def build_hw_override_js(profile_id: str | None,
                            profile_ua: str | None = None,
                            os_family: str | None = None) -> str:
-    """JS snippet to override the hardware properties per profile."""
+    """JS snippet to override the hardware properties per profile.
+
+    v0.12.130: screen.* overrides REMOVED. Chef's SitePulse CSV caught
+    screen 360×780 vs viewport 412×915 mismatch — hw_variance was
+    picking screen size from its OWN pool, ignoring profile's actual
+    device. Playwright viewport + stealth.py already set screen.* from
+    profile.screen_width (the real device size). hw_variance now only
+    overrides CPU + memory which have no equivalent in Playwright.
+    """
     hw = hardware_variance(profile_id, profile_ua=profile_ua,
                              os_family=os_family)
     return """
@@ -157,31 +165,7 @@ def build_hw_override_js(profile_id: str | None,
       get: () => %(mem)d, configurable: true,
     });
   } catch (e) {}
-  try {
-    Object.defineProperty(Screen.prototype, 'width', {
-      get: () => %(sw)d, configurable: true,
-    });
-    Object.defineProperty(Screen.prototype, 'height', {
-      get: () => %(sh)d, configurable: true,
-    });
-    Object.defineProperty(Screen.prototype, 'availWidth', {
-      get: () => %(sw)d, configurable: true,
-    });
-    Object.defineProperty(Screen.prototype, 'availHeight', {
-      get: () => %(sah)d, configurable: true,
-    });
-    Object.defineProperty(Screen.prototype, 'colorDepth', {
-      get: () => %(cd)d, configurable: true,
-    });
-    Object.defineProperty(Screen.prototype, 'pixelDepth', {
-      get: () => %(cd)d, configurable: true,
-    });
-  } catch (e) {}
 """ % {
         "cores": hw["hardwareConcurrency"],
         "mem": hw["deviceMemory"],
-        "sw": hw["screen_width"],
-        "sh": hw["screen_height"],
-        "sah": hw["screen_avail_height"],
-        "cd": hw["color_depth"],
     }
