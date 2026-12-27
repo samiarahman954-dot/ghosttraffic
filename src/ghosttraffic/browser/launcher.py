@@ -210,9 +210,37 @@ def context_options(profile: Profile, lease: ProxyLease | None,
         # LEAN: let Chrome send its own UA + Sec-CH-UA + headers.
         # Only override Accept-Language to match the proxy's locale
         # (Chrome auto-picks from OS otherwise).
-        opts["extra_http_headers"] = {
+        headers = {
             "Accept-Language": profile.accept_language,
         }
+        # v0.12.115 — when GT_FULL_SPOOF=1, also set UA + Sec-CH-UA
+        # HTTP headers to the spoofed version so trackers that read
+        # HTTP headers (SitePulse Browser column) see the SAME version
+        # as the JS navigator.userAgentData override. Prevents the
+        # "UA Chrome 159 vs Sec-CH-UA Chromium 128" mismatch SitePulse
+        # was logging from v113/v114.
+        try:
+            from ghosttraffic.browser.full_spoof import (
+                is_full_spoof_enabled, chrome_version_for,
+            )
+            if is_full_spoof_enabled():
+                pid = str(getattr(profile, "id", "default"))
+                major, full = chrome_version_for(pid)
+                headers["User-Agent"] = (
+                    f"Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                    f"AppleWebKit/537.36 (KHTML, like Gecko) "
+                    f"Chrome/{full} Safari/537.36"
+                )
+                headers["Sec-CH-UA"] = (
+                    f'"Chromium";v="{major}", '
+                    f'"Google Chrome";v="{major}", '
+                    f'"Not=A?Brand";v="24"'
+                )
+                headers["Sec-CH-UA-Mobile"] = "?0"
+                headers["Sec-CH-UA-Platform"] = '"Windows"'
+        except Exception:
+            pass
+        opts["extra_http_headers"] = headers
         if is_mobile:
             opts["has_touch"] = True
             opts["is_mobile"] = True
