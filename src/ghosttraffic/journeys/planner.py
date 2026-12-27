@@ -76,7 +76,26 @@ def build_plan(campaign: Campaign, profile: Profile,
     # which (a) looks unnatural to detectors and (b) makes chef see
     # "target → source → target" flashing as the real target page
     # gets abandoned mid-dwell. Keep warmup upstream of entry.
-    for i in range(min(3, max(0, campaign.referrer_chain_depth))):
+    #
+    # v0.12.123 — chef requested auto-weighted hop count favoring 3:
+    #   3 hops: 50% (natural research-journey trail)
+    #   2 hops: 30%
+    #   1 hop:  15%
+    #   0 hops:  5% (rare direct arrival)
+    # Only triggered when campaign.referrer_chain_depth >= 1 (chef
+    # opted in). When set to 0, no chain. Setting 1-3 enables the
+    # weighted random pool and the value acts as MAX cap.
+    _max_depth = max(0, min(3, campaign.referrer_chain_depth))
+    if _max_depth >= 1:
+        _choices = [0, 1, 2, 3]
+        _weights = [5, 15, 30, 50]
+        # Clamp by the max the campaign chose (e.g., max=2 → no 3s)
+        _choices = [c for c in _choices if c <= _max_depth]
+        _weights = _weights[:len(_choices)]
+        chosen_depth = rng.choices(_choices, weights=_weights, k=1)[0]
+    else:
+        chosen_depth = 0
+    for i in range(chosen_depth):
         seed = rng.choice(REFERRER_CHAIN_SEEDS)
         steps.append(Step(kind=StepKind.warmup,
                           label=f"ref_hop_{i}",

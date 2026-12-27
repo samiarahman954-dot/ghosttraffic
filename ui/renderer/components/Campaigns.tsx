@@ -33,7 +33,7 @@ const TIP: Record<string, string> = {
   daily_revenue_cap:
     'Dollar limit per day — once estimated earnings cross this, campaign auto-pauses. Use to manage proxy bandwidth spend. Example: 2.50.',
   referrer_chain_depth:
-    '0-3. Depth of fake article hops before landing (Google → Medium article → target). 0 = land directly. 1-2 = looks more organic. 3 = slow but highest trust.',
+    '0-3. MAX depth of referrer hops. v0.12.123 — actual depth is now AUTO-chosen per session with weighted randomness: at setting=3 → 50% sessions get 3 hops, 30% get 2, 15% get 1, 5% get 0. Setting=2 caps at 2. Setting=0 disables entirely. Recommended: 3 (natural variation, mostly deep trails). Each extra hop adds ~5-15s dwell.',
   tab_switch_probability:
     '0.0 to 1.0. Chance the bot briefly alt-tabs away during dwell (simulates user checking another tab). 0.1-0.2 is realistic. Set 0 to disable.',
   revisit_schedule_days:
@@ -60,7 +60,7 @@ export function Campaigns() {
     daily_session_cap: '',
     daily_revenue_cap: '',
     view_only_mode: false,
-    referrer_chain_depth: 0,
+    referrer_chain_depth: 3,  // v0.12.123 — auto weighted (3→50%, 2→30%, 1→15%, 0→5%)
     tab_switch_probability: 0.15,
     revisit_schedule_days: '',
   });

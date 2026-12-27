@@ -86,7 +86,7 @@ _pool_task: asyncio.Task | None = None
 
 @router.get("/health")
 def health() -> dict:
-    return {"ok": True, "version": "0.12.122"}
+    return {"ok": True, "version": "0.12.123"}
 
 
 class ProfileGenRequest(BaseModel):
@@ -154,7 +154,7 @@ class CampaignIn(BaseModel):
     view_only_mode: bool = False
     tab_switch_probability: float = 0.15
     revisit_schedule_days: list[int] = []
-    referrer_chain_depth: int = 0
+    referrer_chain_depth: int = 3
 
 
 @router.post("/campaigns")
@@ -586,7 +586,7 @@ def debug_system() -> dict:
                          "DATABASE_URL", "REDIS_URL",
                          "PLAYWRIGHT_BROWSERS_PATH"}]
     return {
-        "version": "0.12.122",
+        "version": "0.12.123",
         "python": sys.version.split()[0],
         "platform": platform.platform(),
         "user": getpass.getuser(),
@@ -754,7 +754,7 @@ def stealth_status() -> dict:
     else:
         verdict = f"incomplete — {req_total - req_active} required layers inactive"
     return {
-        "version": "0.12.122",
+        "version": "0.12.123",
         "layers": all_layers,
         "required_active": req_active,
         "required_total": req_total,

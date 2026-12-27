@@ -60,6 +60,9 @@ class Campaign(BaseModel):
     revisit_schedule_days: list[int] = Field(default_factory=list)  # e.g. [3,7]
 
     # 0.3.0: referrer chain depth (0..3 extra hops before entering target)
-    referrer_chain_depth: int = 0
+    # v0.12.123 — default 3 (chef wants mostly 3 hops, weighted random
+    # per session: 3→50%, 2→30%, 1→15%, 0→5%). This field acts as the
+    # MAX cap; 0 disables entirely, 3 enables full weighted distribution.
+    referrer_chain_depth: int = 3
 
     enabled: bool = True
