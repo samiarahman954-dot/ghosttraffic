@@ -18,8 +18,12 @@ import pathlib
 def test_controller_prefers_chrome_channel():
     body = pathlib.Path(
         "src/ghosttraffic/browser/controller.py").read_text()
-    assert 'launch_kw["channel"] = "chrome"' in body, (
-        "Controller must set channel='chrome' when GT_USE_CHROME is on")
+    # v0.12.111 — channel is now picked per-profile via channel_picker,
+    # may be "chrome", "msedge", or "chrome-beta"
+    assert 'launch_kw["channel"] = chosen_channel' in body or \
+           'launch_kw["channel"] = "chrome"' in body, (
+        "Controller must set channel when GT_USE_CHROME is on")
+    assert "pick_channel" in body or '"chrome"' in body
 
 
 def test_gt_use_chrome_defaults_on():

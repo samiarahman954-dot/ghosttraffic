@@ -177,4 +177,22 @@ async def on_target(actor: Actor, *, min_seconds: int, max_seconds: int,
     except Exception as e:
         log.debug("ad_viewability skipped: %r", e)
 
+    # v0.12.111 — Multi-page journey. After target page work, visit 1-2
+    # internal pages on same domain. Real sites: 1.8 avg pageviews/session.
+    try:
+        from ghosttraffic.behavior.multi_page_journey import (
+            should_visit_internal_page, visit_internal_pages,
+        )
+        extra_pages = should_visit_internal_page(rng)
+        if extra_pages > 0:
+            initial_url = actor.page.url
+            visited = await visit_internal_pages(
+                actor.page, rng, initial_url, count=extra_pages)
+            if visited:
+                elapsed += visited * 20.0
+                log.debug("multi_page_journey: visited %d internal pages",
+                           visited)
+    except Exception as e:
+        log.debug("multi_page_journey skipped: %r", e)
+
     return elapsed

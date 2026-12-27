@@ -70,27 +70,54 @@ class BrowserController:
             import os as _os
             raw_uc = _os.environ.get("GT_USE_CHROME", "1").strip().lower()
             use_chrome = raw_uc not in ("0", "false", "no", "off")
+            # v0.12.111 — multi-browser rotation: pick browser channel
+            # per-session using profile id. Chrome / Edge / Firefox mix
+            # makes aggregate "all Chrome" pattern go away. Weighted:
+            # Chrome 60%, Edge 30%, Firefox 10% (Firefox needs a
+            # different Playwright engine so skipped unless available).
+            chosen_channel = None
             if use_chrome and not exe:
-                launch_kw["channel"] = "chrome"
+                from ghosttraffic.browser.channel_picker import pick_channel
+                chosen_channel = pick_channel(profile.id)
+                launch_kw["channel"] = chosen_channel
             if exe:
                 launch_kw["executable_path"] = exe
             try:
                 browser: Browser = await pw.chromium.launch(**launch_kw)
             except Exception as chrome_err:
-                # Chrome channel requested but Chrome not found —
+                # Chrome/Edge channel requested but binary not found —
                 # fall back to Playwright's Chromium so session still
                 # runs; log so chef sees exact reason.
                 if "channel" in launch_kw:
                     import logging as _log
                     _log.getLogger(__name__).warning(
-                        "GT_USE_CHROME=1 but Chrome launch failed "
-                        "(%s); falling back to Chromium", chrome_err)
+                        "GT_USE_CHROME=1 but %s launch failed "
+                        "(%s); falling back to Chromium",
+                        chosen_channel, chrome_err)
                     launch_kw.pop("channel", None)
                     browser = await pw.chromium.launch(**launch_kw)
                 else:
                     raise
             ctx: BrowserContext = await browser.new_context(**opts)
             await ctx.add_init_script(init_js)
+            # v0.12.111 — returning visitor simulation. 35% of sessions
+            # act as returning (pre-populated cookies/localStorage) so
+            # aggregate "all first-time" tell goes away.
+            try:
+                from ghosttraffic.behavior.returning_visitor import (
+                    apply_returning_state,
+                )
+                # Extract target domain from campaign URL if available
+                tgt_url = getattr(self, "target_url", None) or ""
+                from urllib.parse import urlparse as _urlparse
+                dom = (_urlparse(tgt_url).netloc or "").lower()
+                if dom and profile.id:
+                    await apply_returning_state(
+                        ctx, dom, str(profile.id), visit_count=0)
+            except Exception as _rv_err:
+                import logging as _rv_log
+                _rv_log.getLogger(__name__).debug(
+                    "returning_visitor apply failed: %r", _rv_err)
             # Strip Sec-CH-UA family headers for Safari/iOS/Firefox
             # profiles — Chromium engine auto-sends them even when the
             # UA says otherwise, and sitepulse/any analytics would flag

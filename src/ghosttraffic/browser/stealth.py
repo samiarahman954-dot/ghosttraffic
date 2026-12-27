@@ -2847,6 +2847,9 @@ def _build_lean_init_script(profile: Profile, fp: Fingerprint) -> str:
         "r": fp.canvas_noise_r, "g": fp.canvas_noise_g,
         "b": fp.canvas_noise_b, "a": fp.canvas_noise_a,
     })
+    # v0.12.111 — per-profile hardware variance (safe, no header mismatch)
+    from ghosttraffic.browser.hw_variance import build_hw_override_js
+    hw_override_js = build_hw_override_js(getattr(profile, "id", None))
 
     return f"""
 (() => {{
@@ -2862,6 +2865,12 @@ def _build_lean_init_script(profile: Profile, fp: Fingerprint) -> str:
       get: () => undefined, configurable: true,
     }});
   }} catch (e) {{}}
+
+  // ---- 1b. v0.12.111 per-profile hardware variance -----------------------
+  // Each profile gets its own cores/memory/screen size from a common-value
+  // pool. No HTTP header broadcasts these so safe to override without
+  // creating mismatch signals (unlike UA which conflicts with Sec-CH-UA).
+{hw_override_js}
 
   // ---- 2. Playwright + CDP + Selenium marker scrub -----------------------
   try {{
