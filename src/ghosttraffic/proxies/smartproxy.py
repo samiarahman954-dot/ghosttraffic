@@ -35,6 +35,7 @@ _REGION_FOR_COUNTRY = {
     "BE": "eu", "CH": "eu", "AT": "eu", "IE": "eu", "PT": "eu",
     "CZ": "eu", "PL": "eu", "GR": "eu", "RO": "eu", "HU": "eu",
     "TR": "eu", "AE": "eu", "SA": "eu", "ZA": "eu", "RU": "eu",
+    "BG": "eu", "DJ": "eu",  # v0.12.116
     # Asia-Pacific → as.smartproxy.net
     "JP": "as", "KR": "as", "SG": "as", "HK": "as", "TW": "as",
     "CN": "as", "IN": "as", "ID": "as", "TH": "as", "VN": "as",
@@ -61,6 +62,7 @@ SMARTPROXY_COUNTRIES = frozenset({
     "US", "GB", "CA", "AU", "DE", "FR", "IT", "ES", "NL", "SE",
     "NO", "DK", "FI", "BE", "CH", "AT", "IE", "PT", "CZ", "JP",
     "KR", "SG", "HK", "TW", "BR", "MX", "ZA", "AE", "TR", "IN",
+    "BG", "DJ",  # v0.12.116
 })
 
 

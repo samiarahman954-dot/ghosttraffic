@@ -13,7 +13,14 @@ from pydantic import BaseModel, Field
 # config/default.yaml. Override by shipping one next to the package or at
 # the path named by $GT_CONFIG_PATH.
 DEFAULT_GEO_WEIGHTS: dict[str, float] = {
-    "US": 0.55, "GB": 0.15, "CA": 0.10, "AU": 0.08, "DE": 0.12,
+    # Tier-1 anglophone (high Adsterra CPM)
+    "US": 0.40, "GB": 0.12, "CA": 0.08, "AU": 0.07,
+    # Tier-1 Europe (strong CPM)
+    "DE": 0.10, "CH": 0.06, "FI": 0.05,
+    # Tier-2 Europe (moderate CPM, geo diversity)
+    "BG": 0.07,
+    # Low-volume geo-diversity countries (prevent single-country spam signal)
+    "DJ": 0.05,
 }
 DEFAULT_MOBILE_BROWSERS: dict[str, float] = {
     "chrome_android": 0.55, "safari_ios": 0.40, "samsung_internet": 0.05,

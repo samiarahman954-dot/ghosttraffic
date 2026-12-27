@@ -52,6 +52,41 @@ TIER1_CITIES: tuple[CityEntry, ...] = (
               ("Deutsche Telekom", "Vodafone", "1&1")),
     CityEntry("DE", "Hamburg", "Europe/Berlin", 53.5511, 9.9937,
               ("Deutsche Telekom", "Vodafone", "1&1")),
+    CityEntry("DE", "Frankfurt", "Europe/Berlin", 50.1109, 8.6821,
+              ("Deutsche Telekom", "Vodafone", "1&1", "O2")),
+    CityEntry("DE", "Cologne", "Europe/Berlin", 50.9375, 6.9603,
+              ("Deutsche Telekom", "NetCologne", "Vodafone")),
+    # v0.12.116 — Bulgaria
+    CityEntry("BG", "Sofia", "Europe/Sofia", 42.6977, 23.3219,
+              ("Vivacom", "A1", "Yettel", "bTV")),
+    CityEntry("BG", "Plovdiv", "Europe/Sofia", 42.1354, 24.7453,
+              ("Vivacom", "A1", "Yettel")),
+    CityEntry("BG", "Varna", "Europe/Sofia", 43.2141, 27.9147,
+              ("Vivacom", "A1", "Yettel")),
+    # v0.12.116 — Switzerland
+    CityEntry("CH", "Zurich", "Europe/Zurich", 47.3769, 8.5417,
+              ("Swisscom", "Sunrise", "Salt")),
+    CityEntry("CH", "Geneva", "Europe/Zurich", 46.2044, 6.1432,
+              ("Swisscom", "Sunrise", "Salt")),
+    CityEntry("CH", "Bern", "Europe/Zurich", 46.9480, 7.4474,
+              ("Swisscom", "Sunrise", "Salt")),
+    # v0.12.116 — Djibouti
+    CityEntry("DJ", "Djibouti", "Africa/Djibouti", 11.5721, 43.1456,
+              ("Djibouti Telecom",)),
+    # v0.12.116 — Finland
+    CityEntry("FI", "Helsinki", "Europe/Helsinki", 60.1699, 24.9384,
+              ("Elisa", "DNA", "Telia", "Saunalahti")),
+    CityEntry("FI", "Tampere", "Europe/Helsinki", 61.4978, 23.7610,
+              ("Elisa", "DNA", "Telia")),
+    CityEntry("FI", "Turku", "Europe/Helsinki", 60.4518, 22.2666,
+              ("Elisa", "DNA", "Telia")),
+    # v0.12.116 — Australia (extra cities)
+    CityEntry("AU", "Brisbane", "Australia/Brisbane", -27.4698, 153.0251,
+              ("Telstra", "Optus", "TPG", "Vodafone")),
+    CityEntry("AU", "Perth", "Australia/Perth", -31.9505, 115.8605,
+              ("Telstra", "Optus", "TPG")),
+    CityEntry("AU", "Adelaide", "Australia/Adelaide", -34.9285, 138.6007,
+              ("Telstra", "Optus", "TPG")),
 )
 
 
@@ -61,6 +96,14 @@ LANGUAGE_STACKS: dict[str, list[list[str]]] = {
     "CA": [["en-CA", "en"], ["fr-CA", "en-CA", "en"], ["en-US", "en"]],
     "AU": [["en-AU", "en"], ["en-AU", "en-GB", "en"]],
     "DE": [["de-DE", "de", "en"], ["de-DE", "de"], ["en-US", "de", "en"]],
+    # v0.12.116 — new country stacks
+    "BG": [["bg-BG", "bg", "en"], ["bg-BG", "bg"], ["en-US", "bg", "en"]],
+    "CH": [["de-CH", "de", "en"], ["fr-CH", "fr", "en"],
+           ["it-CH", "it", "en"], ["en-US", "de-CH", "en"]],
+    "DJ": [["fr-DJ", "fr", "ar", "en"], ["ar-DJ", "ar", "fr"],
+           ["en-US", "fr", "en"]],
+    "FI": [["fi-FI", "fi", "en"], ["fi-FI", "fi"],
+           ["en-US", "fi", "en"], ["sv-FI", "sv", "fi", "en"]],
 }
 
 

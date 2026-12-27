@@ -208,7 +208,8 @@ class ProxyRouter:
     def health(self) -> dict[str, dict[str, int]]:
         out: dict[str, dict[str, int]] = {}
         for p in self._providers:
-            for country in ("US", "GB", "CA", "AU", "DE"):
+            for country in ("US", "GB", "CA", "AU", "DE",
+                            "BG", "CH", "DJ", "FI"):
                 ok, err = self._store.health_read(f"{p.name}:{country}")
                 if ok or err:
                     out[f"{p.name}:{country}"] = {"ok": ok, "err": err}
