@@ -571,11 +571,11 @@ def build_full_spoof_js(profile_id: str, os_family: str = "windows",
   // showed iPhone/iPad/Mac profiles with navigator.platform === 'Win32'
   // because LEAN mode skipped this override (Chrome native wins on
   // Windows host). Real device values:
-  //   iOS   → 'iPhone' / 'iPad'
-  //   macOS → 'MacIntel'
-  //   Android → 'Linux armv8l'
-  //   Linux → 'Linux x86_64'
-  //   Windows → 'Win32'
+  //   iOS   -> 'iPhone' / 'iPad'
+  //   macOS -> 'MacIntel'
+  //   Android -> 'Linux armv8l'
+  //   Linux -> 'Linux x86_64'
+  //   Windows -> 'Win32'
   try {
     let _plat = 'Win32';
     const _ps = %(platform_short)s;
