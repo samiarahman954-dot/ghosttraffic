@@ -566,6 +566,63 @@ def build_full_spoof_js(profile_id: str, os_family: str = "windows",
       };
     }
   } catch (e) {}
+
+  // v0.12.137 — navigator.platform override. Chef's CSV (2026-12-28)
+  // showed iPhone/iPad/Mac profiles with navigator.platform === 'Win32'
+  // because LEAN mode skipped this override (Chrome native wins on
+  // Windows host). Real device values:
+  //   iOS   → 'iPhone' / 'iPad'
+  //   macOS → 'MacIntel'
+  //   Android → 'Linux armv8l'
+  //   Linux → 'Linux x86_64'
+  //   Windows → 'Win32'
+  try {
+    let _plat = 'Win32';
+    const _ps = %(platform_short)s;
+    if (_ps === 'iOS') _plat = 'iPhone';
+    else if (_ps === 'macOS') _plat = 'MacIntel';
+    else if (_ps === 'Android') _plat = 'Linux armv8l';
+    else if (_ps === 'Linux') _plat = 'Linux x86_64';
+    Object.defineProperty(Navigator.prototype, 'platform', {
+      get: () => _plat, configurable: true,
+    });
+  } catch (e) {}
+
+  // v0.12.137 — navigator.pdfViewerEnabled false on mobile. Chef's
+  // CSV showed iPhone profiles reporting true (Chrome Windows default).
+  // Real iOS Safari: false. Real Android Chrome: false. Desktop: true.
+  try {
+    const _isMobPDF = %(is_mobile)s;
+    Object.defineProperty(Navigator.prototype, 'pdfViewerEnabled', {
+      get: () => !_isMobPDF, configurable: true,
+    });
+  } catch (e) {}
+
+  // v0.12.137 — navigator.maxTouchPoints per device_type. Chef's CSV
+  // showed iPhone/Android profiles with maxTouchPoints=1 (Playwright
+  // has_touch default). Real iPhone: 5. Real Android: 5 or 10.
+  // Desktop: 0.
+  try {
+    const _isMobTP = %(is_mobile)s;
+    const _psTP = %(platform_short)s;
+    let _tp = 0;
+    if (_isMobTP) {
+      if (_psTP === 'iOS') {
+        _tp = 5;
+      } else if (_psTP === 'Android') {
+        // Deterministic per-profile 5 or 10 (both real Android values)
+        const _pid = %(profile_id)s;
+        let _hh = 0;
+        for (let i = 0; i < _pid.length; i++) _hh = (_hh*31 + _pid.charCodeAt(i)) >>> 0;
+        _tp = (_hh %% 2) === 0 ? 5 : 10;
+      } else {
+        _tp = 5;
+      }
+    }
+    Object.defineProperty(Navigator.prototype, 'maxTouchPoints', {
+      get: () => _tp, configurable: true,
+    });
+  } catch (e) {}
 """ % {
         "ua": json.dumps(chrome_ua),
         "brands": brands_json,
@@ -588,6 +645,10 @@ def build_full_spoof_js(profile_id: str, os_family: str = "windows",
         # v0.12.132: new keys
         "is_mobile": "true" if mobile_b else "false",
         "webgl_caps": json.dumps(_webgl_caps_for(platform_s, mobile_b)),
+        # v0.12.137: platform_short + profile_id for navigator.platform,
+        # pdfViewerEnabled, maxTouchPoints defensive overrides.
+        "platform_short": json.dumps(platform_s),
+        "profile_id": json.dumps(str(profile_id or "")),
     }
 
 

@@ -159,14 +159,19 @@ class ProfileGenerator:
         # use Akamai Bot Manager / own enterprise detection — they
         # block our warmup visits and waste the proxy IP. Replaced
         # with low-detection news/content sites.
+        # v0.12.136 — removed Akamai/HUMAN protected sites (NYT, CNN,
+        # BBC, Guardian, Weather, Wired, ArsTech, TC, Verge, Engadget).
+        # These store cookies that fingerprint us as bot on later
+        # visits + cascade blocks to Akamai customers.
         site_pool = [
-            "wikipedia.org", "en.wikipedia.org", "bbc.com",
-            "theguardian.com", "cnn.com", "nytimes.com",
-            "weather.com", "medium.com", "github.com",
+            "wikipedia.org", "en.wikipedia.org",
+            "medium.com", "github.com",
             "news.ycombinator.com", "stackoverflow.com",
             "youtube.com",  # Google-owned; tolerates residential well
-            "duckduckgo.com", "wired.com", "arstechnica.com",
-            "techcrunch.com", "theverge.com", "engadget.com",
+            "duckduckgo.com",
+            "developer.mozilla.org", "dev.to",
+            "reuters.com", "apnews.com", "aljazeera.com",
+            "archive.org", "gutenberg.org",
         ]
         preferred_sites = self._rng.sample(site_pool, k=self._rng.randint(6, 12))
 

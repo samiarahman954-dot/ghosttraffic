@@ -73,7 +73,9 @@ async def click_through_popad(actor: "Actor", element: "ElementHandle", *,
                 await page.wait_for_timeout(rng.uniform(60, 200))
             except Exception:
                 pass
-            await element.click(timeout=4_000, delay=rng.uniform(40, 120))
+            # v0.12.136 — bumped delay floor from 40 to 90 ms. Akamai
+            # Behavioral Analytics flags < 70ms clicks as bot.
+            await element.click(timeout=4_000, delay=rng.uniform(90, 240))
         except Exception as e:
             log.debug("popad click raised: %r", e)
         try:

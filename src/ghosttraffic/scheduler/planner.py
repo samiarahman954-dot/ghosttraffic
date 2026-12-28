@@ -77,12 +77,23 @@ def plan_day(campaign: Campaign, *, target_sessions: int,
               else ["mobile", "desktop"]
 
     # v0.12.89 — weighted country distribution instead of flat split.
-    # Chef's CSV showed 15 sessions perfectly balanced US:3 GB:3 CA:3
-    # AU:4 DE:2 — too flat to look organic. Real publisher traffic
-    # concentrates ~60-80% in primary country with long-tail others.
+    # v0.12.137 — chef's CSV (Dec 28) showed only US/GB/CA/AU traffic
+    # out of 9 allowed countries; smaller countries (CH/FI/BG/DJ/DE)
+    # never fired because flat weights gave them equal priority to
+    # Tier-1 but SmartProxy pool for those is thin → canary fails →
+    # fallback → Tier-1 again. Fix: ship DEFAULT weights that lean
+    # Tier-1 but allocate meaningful share to each minor country, so
+    # the provider actually tries them. These override the flat split.
     #
-    # GT_COUNTRY_WEIGHTS env: "US:70,GB:15,CA:10,AU:5"
-    # Falls back to equal split when env unset.
+    # GT_COUNTRY_WEIGHTS env overrides this table if set.
+    _TIER1_DEFAULTS: dict[str, float] = {
+        "US": 25, "GB": 12, "CA": 10, "AU": 8, "DE": 8,
+        "FR": 5, "IT": 4, "ES": 4, "CH": 4, "NL": 3,
+        "SE": 3, "NO": 3, "FI": 3, "BG": 2, "DJ": 1,
+        "JP": 3, "SG": 2, "NZ": 2, "IE": 3, "BE": 2,
+        "AT": 2, "PT": 2, "DK": 2, "PL": 2, "CZ": 2,
+        "GR": 1, "RO": 1, "HU": 1, "SK": 1, "SI": 1,
+    }
     import os as _os
     weight_env = _os.environ.get("GT_COUNTRY_WEIGHTS", "").strip()
     weights: dict[str, float] = {}
@@ -94,6 +105,10 @@ def plan_day(campaign: Campaign, *, target_sessions: int,
                     weights[cc.strip().upper()] = float(w.strip())
                 except ValueError:
                     pass
+    # When env is unset, seed weights from the defaults table for every
+    # allowlisted country (unknown countries get weight 1 — long-tail).
+    if not weights:
+        weights = {g: _TIER1_DEFAULTS.get(g, 1.0) for g in geos}
     # Only use weights if ALL geo-allowlist countries have a weight,
     # else fall back to flat (avoid silent drops)
     if weights and all(g in weights for g in geos):

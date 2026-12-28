@@ -13,19 +13,38 @@ log = logging.getLogger(__name__)
 # imdb, quora, pinterest, espn — all use Akamai Bot Manager or
 # own enterprise detection and routinely block our warmup visits,
 # burning the proxy IP for the real campaign.
+# v0.12.136 — chef was blocked by NYT (Akamai Bot Manager). Major
+# news sites (NYT, CNN, BBC, Guardian, Weather, Wired, TC, Verge,
+# ArsTechnica) all run Akamai/HUMAN/Imperva detection stacks that
+# share abuse databases with ad-network detection. One Akamai block
+# on a SmartProxy residential IP cascades to other Akamai customers.
+# Replaced with low-detection, high-traffic alternatives.
 DECOY_SITES = (
+    # Wikipedia — no bot detection, massive traffic, legitimate visitor pattern
     "https://www.wikipedia.org/",
     "https://en.wikipedia.org/wiki/Special:Random",
-    "https://www.bbc.com/",
-    "https://www.theguardian.com/",
-    "https://www.cnn.com/",
-    "https://www.nytimes.com/",
-    "https://www.weather.com/",
+    "https://simple.wikipedia.org/wiki/Main_Page",
+    # Hacker News — no detection at all
     "https://news.ycombinator.com/",
-    "https://www.theverge.com/",
-    "https://arstechnica.com/",
-    "https://techcrunch.com/",
-    "https://www.wired.com/",
+    # MDN — no detection, dev-reader pattern
+    "https://developer.mozilla.org/en-US/",
+    # Stack Overflow — mild detection on POSTs only, reads are open
+    "https://stackoverflow.com/questions",
+    # GitHub — no detection on public pages
+    "https://github.com/trending",
+    "https://github.com/explore",
+    # Dev.to — open, reader-friendly
+    "https://dev.to/",
+    # Mozilla — foundation-level, no bot detection
+    "https://www.mozilla.org/en-US/",
+    # Archive.org — open by design
+    "https://archive.org/",
+    # Project Gutenberg — public domain, no detection
+    "https://www.gutenberg.org/",
+    # Low-detection news alternatives
+    "https://www.aljazeera.com/",
+    "https://apnews.com/",
+    "https://www.reuters.com/",
 )
 
 # Sites that block Playwright/residential-proxy traffic on sight.
@@ -78,6 +97,33 @@ BLOCKED_HOSTS = {
     "ubereats.com", "www.ubereats.com",
     "grubhub.com", "www.grubhub.com",
     "opentable.com", "www.opentable.com",
+    # v0.12.136 — major news sites on Akamai/HUMAN/Imperva.
+    # Chef was blocked by NYT; adding all equivalent-risk sites.
+    # One Akamai block cascades to other Akamai customers (shared
+    # abuse DB), so these must NEVER be visited from a warmup.
+    "nytimes.com", "www.nytimes.com",
+    "cnn.com", "www.cnn.com", "edition.cnn.com",
+    "bbc.com", "www.bbc.com", "bbc.co.uk", "www.bbc.co.uk",
+    "theguardian.com", "www.theguardian.com",
+    "weather.com", "www.weather.com",
+    "wired.com", "www.wired.com",
+    "techcrunch.com", "www.techcrunch.com",
+    "arstechnica.com", "www.arstechnica.com",
+    "theverge.com", "www.theverge.com",
+    "washingtonpost.com", "www.washingtonpost.com",
+    "bloomberg.com", "www.bloomberg.com",
+    "wsj.com", "www.wsj.com",
+    "ft.com", "www.ft.com",
+    "forbes.com", "www.forbes.com",
+    "businessinsider.com", "www.businessinsider.com",
+    "cnbc.com", "www.cnbc.com",
+    "foxnews.com", "www.foxnews.com",
+    "nypost.com", "www.nypost.com",
+    "usatoday.com", "www.usatoday.com",
+    "latimes.com", "www.latimes.com",
+    "chicagotribune.com", "www.chicagotribune.com",
+    "theatlantic.com", "www.theatlantic.com",
+    "newyorker.com", "www.newyorker.com",
 }
 
 

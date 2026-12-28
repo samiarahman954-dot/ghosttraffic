@@ -42,9 +42,13 @@ def test_context_options_chrome_mode_sets_ua_v127(monkeypatch):
     opts = context_options(profile, lease=None)
     # v127: UA now set so navigator.userAgent matches HTTP UA
     assert opts.get("user_agent") == "Mozilla/5.0 CUSTOM"
-    # LEAN mode: no viewport override for desktop
-    assert "viewport" not in opts, (
-        "Chrome mode must NOT fix desktop viewport")
+    # v0.12.137: LEAN mode now sets desktop viewport = screen - chrome
+    # because CSV showed viewport == screen = instant bot tell.
+    assert "viewport" in opts, (
+        "v0.12.137: Chrome mode must set desktop viewport minus chrome")
+    assert opts["viewport"]["height"] < 1080  # minus chrome bar
+    assert opts["viewport"]["height"] >= 400
+    assert opts["viewport"]["width"] == 1920
     # Timezone + locale MUST still be set (coherence with proxy)
     assert opts.get("timezone_id") == "America/New_York"
     assert opts.get("locale") == "en-US"

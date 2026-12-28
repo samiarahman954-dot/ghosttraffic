@@ -93,7 +93,11 @@ async def safe_background_click(page: "Page", *,
         if not verdict.get("safe"):
             continue
         try:
-            await page.mouse.click(x, y, delay=random.randint(40, 120))
+            # v0.12.136 — chef hit NYT "clicking much faster than typical
+            # of a human". 40-120ms mousedown→up delay was too fast.
+            # Real users: 90-250ms, outliers up to 400ms. Bump floor so
+            # Akamai Behavioral Analytics doesn't flag.
+            await page.mouse.click(x, y, delay=random.randint(90, 240))
             log.info("safe_click: clicked viewport whitespace at (%d,%d)",
                      x, y)
             return True

@@ -111,7 +111,12 @@ def test_country_weights_env_parses():
         os.environ.pop("GT_COUNTRY_WEIGHTS", None)
 
 
-def test_country_weights_fallback_to_flat():
+def test_country_weights_default_tier1_distribution():
+    """v0.12.137 — when env is unset, planner now uses _TIER1_DEFAULTS
+    table so Tier-1 countries get appropriate share and minor countries
+    still fire (previously flat split gave Djibouti equal weight to US,
+    canary failed, fallback → only Tier-1 showed). US:25, GB:12 in
+    defaults → US gets ~67% share, GB ~32% share of 100 sessions."""
     os.environ.pop("GT_COUNTRY_WEIGHTS", None)
     from ghosttraffic.scheduler.planner import plan_day
     import random
@@ -120,9 +125,9 @@ def test_country_weights_fallback_to_flat():
     by_geo = {}
     for j in jobs:
         by_geo[j["country"]] = by_geo.get(j["country"], 0) + 1
-    # Flat split → both ~50
-    assert 45 <= by_geo.get("US", 0) <= 55
-    assert 45 <= by_geo.get("GB", 0) <= 55
+    # US weight 25, GB weight 12 → US:67%, GB:32% roughly
+    assert 60 <= by_geo.get("US", 0) <= 75
+    assert 25 <= by_geo.get("GB", 0) <= 40
 
 
 def test_country_weights_partial_fallback():

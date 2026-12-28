@@ -130,19 +130,23 @@ class Actor:
             if self.is_mobile:
                 await self.page.touch_screen.tap(self.cursor.x, self.cursor.y)
             else:
-                # press & release with a human-ish gap
+                # press & release with a human-ish gap.
+                # v0.12.136: floor bumped from 50 to 80 ms after chef
+                # hit NYT's "clicking much faster than typical human"
+                # block. Akamai Behavioral Analytics flags sub-70ms
+                # press-release as bot.
                 await self.page.mouse.down()
-                await self.page.wait_for_timeout(self.rng.uniform(50, 130))
+                await self.page.wait_for_timeout(self.rng.uniform(80, 180))
                 await self.page.mouse.up()
                 # v0.12.55: 1.5% accidental double-click rate — but
                 # v0.12.68: per-profile bias (0.5-5%). Clumsy user
                 # misclicks more; careful user never does.
                 if self.rng.random() < mb.double_click_prob:
                     await self.page.wait_for_timeout(
-                        self.rng.uniform(50, 180))
+                        self.rng.uniform(80, 220))
                     await self.page.mouse.down()
                     await self.page.wait_for_timeout(
-                        self.rng.uniform(40, 110))
+                        self.rng.uniform(80, 170))
                     await self.page.mouse.up()
             return True
         except Exception as e:

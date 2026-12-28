@@ -280,6 +280,15 @@ def context_options(profile: Profile, lease: ProxyLease | None,
                 opts["user_agent"] = profile.user_agent
         except Exception:
             pass
+        # v0.12.137 — color_scheme per profile in channel-mode too.
+        # Chef's CSV showed 100% Light across 46 sessions.
+        import hashlib as _hl_ch
+        _pid_ch = str(getattr(profile, "id", "") or getattr(profile, "user_agent", "default"))
+        _h_ch = int(_hl_ch.md5(_pid_ch.encode()).hexdigest()[:8], 16)
+        _dark_prob_ch = 0.28 if is_mobile else 0.18
+        opts["color_scheme"] = (
+            "dark" if (_h_ch % 1000) / 1000.0 < _dark_prob_ch else "light"
+        )
         if is_mobile:
             opts["has_touch"] = True
             opts["is_mobile"] = True
@@ -291,7 +300,19 @@ def context_options(profile: Profile, lease: ProxyLease | None,
             dpr = getattr(profile, "device_pixel_ratio", None)
             if dpr and dpr > 1:
                 opts["device_scale_factor"] = dpr
-        # Desktop: let Chrome use natural viewport (no override)
+        else:
+            # v0.12.137 — desktop: set explicit viewport = screen minus
+            # chrome bar (~105-150px varies per profile). Chef's CSV
+            # showed viewport == screen = instant bot tell.
+            _chrome_h2 = 105 + (_h_ch % 46)
+            opts["viewport"] = {
+                "width": profile.screen_width,
+                "height": max(400, profile.screen_height - _chrome_h2),
+            }
+            opts["screen"] = {
+                "width": profile.screen_width,
+                "height": profile.screen_height,
+            }
     else:
         # FULL mode (Chromium bundled): need every override to spoof
         # a believable Chrome. Legacy path, kept for compat.
@@ -300,15 +321,34 @@ def context_options(profile: Profile, lease: ProxyLease | None,
             "Accept-Encoding":  "gzip, deflate, br, zstd",
         }
         headers.update(client_hints_headers(profile))
+        # v0.12.137 — color_scheme per profile. Chef's CSV showed 100%
+        # Light across 46 sessions = synthetic pattern. Real mobile
+        # users: 25-30% Dark. Real desktop: 15-20% Dark.
+        import hashlib as _hl
+        _pid_full = str(getattr(profile, "id", "") or getattr(profile, "user_agent", "default"))
+        _h = int(_hl.md5(_pid_full.encode()).hexdigest()[:8], 16)
+        _dark_prob = 0.28 if is_mobile else 0.18
+        _cs = "dark" if (_h % 1000) / 1000.0 < _dark_prob else "light"
+        # v0.12.137 — real desktop viewport = screen - chrome height.
+        # Chef's CSV showed viewport == screen on desktop (1280×720 ==
+        # 1280×720), which is a tell: Chrome chrome bar is ~105-140px.
+        # Mobile viewport correctly stays == screen (fullscreen).
+        if is_mobile:
+            _vp_w = profile.screen_width
+            _vp_h = profile.screen_height
+        else:
+            # 105-150px chrome: tabs + title + URL bar + bookmarks row
+            _chrome_h = 105 + (_h % 46)  # 105-150, varied per profile
+            _vp_w = profile.screen_width
+            _vp_h = max(400, profile.screen_height - _chrome_h)
         opts.update({
             "user_agent": profile.user_agent,
-            "color_scheme": "light",
+            "color_scheme": _cs,
             "reduced_motion": "no-preference",
             "device_scale_factor": profile.device_pixel_ratio,
             "has_touch": is_mobile,
             "is_mobile": is_mobile,
-            "viewport": {"width": profile.screen_width,
-                         "height": profile.screen_height},
+            "viewport": {"width": _vp_w, "height": _vp_h},
             "screen": {"width": profile.screen_width,
                        "height": profile.screen_height},
             "extra_http_headers": headers,

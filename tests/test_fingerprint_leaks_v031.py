@@ -32,9 +32,15 @@ def test_webgpu_deleted_ios_safari():
 
 
 def test_pdf_viewer_enabled_matches_device():
+    """v0.12.137 — pdfViewerEnabled now computed from MULTIPLE mobile
+    signals (os_family, browser, device_type) because chef's CSV showed
+    stale device_type values leaking PDF=true on iPhone profiles."""
     src = _STEALTH_TEMPLATE
     assert "pdfViewerEnabled" in src
-    assert "PROFILE.device_type !== 'mobile'" in src
+    # v137: isMobileEnforced check instead of simple device_type !== 'mobile'
+    assert "isMobileEnforced" in src
+    assert "osf === 'ios' || osf === 'android'" in src
+    assert "brx === 'safari_ios' || brx === 'chrome_android'" in src
 
 
 def test_outer_dimensions_normalized():

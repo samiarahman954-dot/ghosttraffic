@@ -133,8 +133,18 @@ _STEALTH_TEMPLATE = r"""
       } catch(e){}
     }
     // pdfViewerEnabled: true for desktop Chrome/Firefox/Safari, false
-    // for mobile browsers.
-    const pdfEnabled = PROFILE.device_type !== 'mobile';
+    // for mobile browsers. v0.12.137 — chef's CSV showed iPhone
+    // profile returning true (stale DB). Defensive: check BOTH
+    // device_type AND os_family + browser. Any mobile signal = false.
+    const osf = PROFILE.os_family;
+    const dt  = PROFILE.device_type;
+    const brx = PROFILE.browser;
+    const isMobileEnforced = (
+      dt === 'mobile' || osf === 'ios' || osf === 'android' ||
+      brx === 'safari_ios' || brx === 'chrome_android' ||
+      brx === 'samsung' || brx === 'samsung_internet'
+    );
+    const pdfEnabled = !isMobileEnforced;
     try {
       Object.defineProperty(Navigator.prototype, 'pdfViewerEnabled', {
         get: () => pdfEnabled, configurable: true,
@@ -2179,9 +2189,36 @@ _STEALTH_TEMPLATE = r"""
   } catch(e){}
 
   // ---- maxTouchPoints -----------------------------------------------------
+  // v0.12.137 — chef's CSV showed maxTouchPoints=1 for iOS/Android.
+  // Real iPhone reports 5, real Android 5-10. Stale DB value "1"
+  // was persisted from old generator. Defensive: compute from
+  // os_family + device_type, ignore stored value if 0/1 on mobile.
   try {
+    let _tp = PROFILE.touch_points;
+    const _osf = PROFILE.os_family;
+    const _dt  = PROFILE.device_type;
+    const _brx = PROFILE.browser;
+    const _isMob = (
+      _dt === 'mobile' || _osf === 'ios' || _osf === 'android' ||
+      _brx === 'safari_ios' || _brx === 'chrome_android' ||
+      _brx === 'samsung' || _brx === 'samsung_internet'
+    );
+    if (_isMob) {
+      // Enforce real values. iPhone: 5. Android: 5 or 10 (both real).
+      if (_osf === 'ios' || _brx === 'safari_ios') {
+        _tp = 5;
+      } else {
+        // Android — per-profile deterministic choice of 5 or 10
+        const _ah = PROFILE.profile_id || PROFILE.id || '';
+        let _h2 = 0;
+        for (let i = 0; i < _ah.length; i++) _h2 = (_h2*31 + _ah.charCodeAt(i)) >>> 0;
+        _tp = (_h2 % 2) === 0 ? 5 : 10;
+      }
+    } else {
+      _tp = 0;  // desktop always 0
+    }
     Object.defineProperty(Navigator.prototype, 'maxTouchPoints', {
-      get: () => PROFILE.touch_points, configurable: true,
+      get: () => _tp, configurable: true,
     });
   } catch(e){}
 
@@ -2815,6 +2852,7 @@ def build_init_script(profile: Profile, fp: Fingerprint) -> str:
         "seed_hash": _seed_int,
     })
     profile_json = json.dumps({
+        "profile_id": str(getattr(profile, "id", "")),
         "languages": profile.languages, "timezone": profile.timezone,
         "timezone_offset_minutes": offset_minutes,
         "touch_points": profile.touch_points, "browser": profile.browser.value,
