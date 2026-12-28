@@ -163,6 +163,8 @@ class ProfileGenerator:
         # BBC, Guardian, Weather, Wired, ArsTech, TC, Verge, Engadget).
         # These store cookies that fingerprint us as bot on later
         # visits + cascade blocks to Akamai customers.
+        # v0.12.138 — removed Reuters/AP/AlJazeera after chef hit
+        # Reuters block (Akamai Bot Manager). Pure dev/wiki pool now.
         site_pool = [
             "wikipedia.org", "en.wikipedia.org",
             "medium.com", "github.com",
@@ -170,7 +172,6 @@ class ProfileGenerator:
             "youtube.com",  # Google-owned; tolerates residential well
             "duckduckgo.com",
             "developer.mozilla.org", "dev.to",
-            "reuters.com", "apnews.com", "aljazeera.com",
             "archive.org", "gutenberg.org",
         ]
         preferred_sites = self._rng.sample(site_pool, k=self._rng.randint(6, 12))

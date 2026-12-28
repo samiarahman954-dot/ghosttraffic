@@ -41,10 +41,10 @@ DECOY_SITES = (
     "https://archive.org/",
     # Project Gutenberg — public domain, no detection
     "https://www.gutenberg.org/",
-    # Low-detection news alternatives
-    "https://www.aljazeera.com/",
-    "https://apnews.com/",
-    "https://www.reuters.com/",
+    # v0.12.138 — removed Reuters/AP/AlJazeera. Chef hit Reuters
+    # block ID ef16cad8 "unusual activity from your network" — it
+    # also runs Akamai Bot Manager. Rule: NO news sites in warmup,
+    # period. Developer/wiki sites only (zero bot detection).
 )
 
 # Sites that block Playwright/residential-proxy traffic on sight.
@@ -124,6 +124,29 @@ BLOCKED_HOSTS = {
     "chicagotribune.com", "www.chicagotribune.com",
     "theatlantic.com", "www.theatlantic.com",
     "newyorker.com", "www.newyorker.com",
+    # v0.12.138 — Reuters block hit on chef's own IP. All wire-service
+    # news is Akamai or similar enterprise detection.
+    "reuters.com", "www.reuters.com",
+    "apnews.com", "www.apnews.com",
+    "aljazeera.com", "www.aljazeera.com",
+    "aljazeera.net", "www.aljazeera.net",
+    "afp.com", "www.afp.com",
+    "upi.com", "www.upi.com",
+    # More news / content sites on Akamai / HUMAN / Imperva that we
+    # should never touch from warmup
+    "economist.com", "www.economist.com",
+    "politico.com", "www.politico.com",
+    "axios.com", "www.axios.com",
+    "slate.com", "www.slate.com",
+    "vox.com", "www.vox.com",
+    "huffpost.com", "www.huffpost.com",
+    "buzzfeednews.com", "www.buzzfeednews.com",
+    "npr.org", "www.npr.org",
+    "pbs.org", "www.pbs.org",
+    "time.com", "www.time.com",
+    "newsweek.com", "www.newsweek.com",
+    "fortune.com", "www.fortune.com",
+    "thehill.com", "www.thehill.com",
 }
 
 
