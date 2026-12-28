@@ -28,7 +28,12 @@ import hashlib
 # Source: StatCounter + browser-fingerprinting research 2024-2026.
 # Desktop pools
 _DESKTOP_CPU = [2, 2, 4, 4, 4, 4, 8, 8, 8, 16]
-_DESKTOP_MEM = [2, 4, 4, 8, 8, 8, 8, 16, 16, 32]
+# v0.12.131 — cap at 8. W3C Device Memory spec (and every real
+# Chrome/Edge/Firefox) returns the capped buckets 0.25/0.5/1/2/4/8.
+# navigator.deviceMemory of 16 or 32 is impossible via spec and an
+# instant fingerprint tell; real desktops with 32 GB RAM still return 8.
+# Keep diversity across 2/4/8 — all valid spec buckets.
+_DESKTOP_MEM = [2, 4, 4, 4, 8, 8, 8, 8, 8, 8]
 _DESKTOP_SCREENS = [
     (1366, 768), (1920, 1080), (1536, 864), (1440, 900),
     (1280, 720), (2560, 1440), (1600, 900),
@@ -51,7 +56,9 @@ _IOS_SCREENS = [
 
 # Android pools
 _ANDROID_CPU = [4, 6, 8, 8, 8, 8]      # Flagships 8, mid-range 4-6
-_ANDROID_MEM = [3, 4, 6, 6, 8, 8, 12]  # 4-8 GB typical
+# v0.12.131 — Android deviceMemory spec-caps at 8 too. Galaxy S23 Ultra
+# with 12 GB still returns deviceMemory=8 on real Chrome Android.
+_ANDROID_MEM = [3, 4, 4, 6, 6, 8, 8, 8]
 _ANDROID_SCREENS = [
     (360, 780), (360, 800), (412, 915), (393, 852),
     (384, 854), (411, 823), (360, 760),

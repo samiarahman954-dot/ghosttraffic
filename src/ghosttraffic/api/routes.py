@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 from fastapi import APIRouter, Depends, HTTPException
 
 from ghosttraffic.api.rate_limit import rate_limit
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 from sqlalchemy import func, select
 
 from ghosttraffic.campaigns.schema import Campaign
@@ -86,7 +86,7 @@ _pool_task: asyncio.Task | None = None
 
 @router.get("/health")
 def health() -> dict:
-    return {"ok": True, "version": "0.12.130"}
+    return {"ok": True, "version": "0.12.133"}
 
 
 class ProfileGenRequest(BaseModel):
@@ -142,7 +142,24 @@ class CampaignIn(BaseModel):
     target_dwell_seconds_min: int = 90
     target_dwell_seconds_max: int = 300
     smartlink_click_probability: float = 0.10
-    geo_allowlist: list[str] = ["US", "GB", "CA", "AU", "DE"]
+    # v0.12.131 — expanded default to match YAML geo pool (9 countries).
+    # Chef's CSV showed all traffic hitting US because campaign default
+    # was 5 countries and chef hadn't manually added the rest.
+    geo_allowlist: list[str] = [
+        "US", "GB", "CA", "AU", "DE", "CH", "FI", "BG", "DJ",
+    ]
+
+    @field_validator("geo_allowlist", mode="before")
+    @classmethod
+    def _uppercase_geo(cls, v):
+        """Normalize country codes to uppercase. The vault filters
+        profiles by exact country match (case-sensitive), and profile
+        countries are always uppercase. Chef typing 'us, gb' in the UI
+        would otherwise produce jobs that never find a matching profile.
+        """
+        if isinstance(v, list):
+            return [str(x).strip().upper() for x in v if str(x).strip()]
+        return v
     device_allowlist: list[str] = ["mobile", "desktop"]
     adsterra_placement_ids: list[str] = []
     daily_session_cap: int | None = None
@@ -586,7 +603,7 @@ def debug_system() -> dict:
                          "DATABASE_URL", "REDIS_URL",
                          "PLAYWRIGHT_BROWSERS_PATH"}]
     return {
-        "version": "0.12.130",
+        "version": "0.12.133",
         "python": sys.version.split()[0],
         "platform": platform.platform(),
         "user": getpass.getuser(),
@@ -755,7 +772,7 @@ def stealth_status() -> dict:
     else:
         verdict = f"incomplete — {req_total - req_active} required layers inactive"
     return {
-        "version": "0.12.130",
+        "version": "0.12.133",
         "layers": all_layers,
         "required_active": req_active,
         "required_total": req_total,

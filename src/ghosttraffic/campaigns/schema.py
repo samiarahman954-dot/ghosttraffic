@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class Campaign(BaseModel):
@@ -34,7 +34,12 @@ class Campaign(BaseModel):
     smartlink_click_probability: float = 0.10
     max_sessions_per_day: int = 1000
     geo_allowlist: list[str] = Field(
-        default_factory=lambda: ["US", "GB", "CA", "AU", "DE"]
+        # v0.12.131 — expanded to cover all 9 countries chef uses, matching
+        # YAML geo_distribution. Chef's CSV showed ALL traffic coming from
+        # US because campaign.geo_allowlist defaulted to 5 countries and
+        # chef hadn't explicitly added CH/FI/BG/DJ.
+        default_factory=lambda: ["US", "GB", "CA", "AU", "DE",
+                                   "CH", "FI", "BG", "DJ"]
     )
     device_allowlist: list[str] = Field(
         default_factory=lambda: ["mobile", "desktop"]
@@ -66,3 +71,13 @@ class Campaign(BaseModel):
     referrer_chain_depth: int = 3
 
     enabled: bool = True
+
+    @field_validator("geo_allowlist", mode="before")
+    @classmethod
+    def _uppercase_geo(cls, v):
+        """v0.12.131 — normalize country codes to uppercase so planner
+        jobs match profile.geo_country (always uppercase).
+        """
+        if isinstance(v, list):
+            return [str(x).strip().upper() for x in v if str(x).strip()]
+        return v

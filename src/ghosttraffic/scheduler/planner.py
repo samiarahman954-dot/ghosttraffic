@@ -17,6 +17,20 @@ GEO_TZ = {
     "CA": "America/Toronto",
     "AU": "Australia/Sydney",
     "DE": "Europe/Berlin",
+    # v0.12.131 — added tier-1 EU/APAC countries chef uses
+    "CH": "Europe/Zurich",
+    "FI": "Europe/Helsinki",
+    "BG": "Europe/Sofia",
+    "DJ": "Africa/Djibouti",
+    "FR": "Europe/Paris",
+    "IT": "Europe/Rome",
+    "NL": "Europe/Amsterdam",
+    "SE": "Europe/Stockholm",
+    "NO": "Europe/Oslo",
+    "ES": "Europe/Madrid",
+    "JP": "Asia/Tokyo",
+    "SG": "Asia/Singapore",
+    "NZ": "Pacific/Auckland",
 }
 
 

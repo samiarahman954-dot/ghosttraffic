@@ -88,7 +88,12 @@ class ProfileGenerator:
             browser, browser_ver = "samsung", samsung_ver
         else:
             chrome_ver = self._pick(CHROME_ANDROID_VERSIONS)
-            ua = build_chrome_android_ua(os_version, device.code, chrome_ver)
+            # v0.12.131 — real Pixel UAs show the model name ("Pixel 6a")
+            # not the internal code ("GB17L"). Samsung/OnePlus/Xiaomi
+            # use their numeric code, so keep code for them.
+            _ua_id = (device.model if device.manufacturer == "Google"
+                      else device.code)
+            ua = build_chrome_android_ua(os_version, _ua_id, chrome_ver)
             browser, browser_ver = "chrome_android", chrome_ver
 
         return self._assemble(device, "mobile", os_version, browser, browser_ver, ua)

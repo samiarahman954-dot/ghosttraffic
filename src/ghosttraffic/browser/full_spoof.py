@@ -266,9 +266,9 @@ def build_full_spoof_js(profile_id: str, os_family: str = "windows",
             brands: _spoof_brands,
             mobile: _spoof_ua_data.mobile,
             platform: _spoof_ua_data.platform,
-            platformVersion: '15.0.0',
-            architecture: 'x86',
-            bitness: '64',
+            platformVersion: %(platform_version)s,
+            architecture: %(architecture)s,
+            bitness: %(bitness)s,
             model: '',
             uaFullVersion: (_spoof_ua.match(/Chrome\\/([\\d.]+)/)||[,''])[1],
             fullVersionList: _spoof_brands.map(b => ({
@@ -311,6 +311,150 @@ def build_full_spoof_js(profile_id: str, os_family: str = "windows",
     }
   } catch (e) {}
 
+  // v0.12.132 — WebGL device-capability parameters.
+  // Adsterra's fingerprint JS reads MAX_TEXTURE_SIZE, MAX_VIEWPORT_DIMS,
+  // MAX_COLOR_ATTACHMENTS, MAX_RENDERBUFFER_SIZE. SwiftShader (headless
+  // Chrome's software fallback) returns much smaller numbers (e.g.
+  // MAX_TEXTURE_SIZE=8192) than real hardware GPUs (16384 for mobile,
+  // 32768 for desktop) — instant headless tell. Spoof to match claimed
+  // device class: desktop high, mobile medium, iOS matches Safari.
+  try {
+    const _webgl_caps = %(webgl_caps)s;
+    const _patchCapOverride = (proto) => {
+      const orig = proto.getParameter;
+      proto.getParameter = function (p) {
+        // MAX_TEXTURE_SIZE = 0x0D33
+        if (p === 0x0D33) return _webgl_caps.MAX_TEXTURE_SIZE;
+        // MAX_VIEWPORT_DIMS = 0x0D3A (returns Int32Array)
+        if (p === 0x0D3A) {
+          const d = _webgl_caps.MAX_VIEWPORT_DIMS;
+          return new Int32Array([d, d]);
+        }
+        // MAX_RENDERBUFFER_SIZE = 0x84E8
+        if (p === 0x84E8) return _webgl_caps.MAX_RENDERBUFFER_SIZE;
+        // MAX_CUBE_MAP_TEXTURE_SIZE = 0x851C
+        if (p === 0x851C) return _webgl_caps.MAX_CUBE_MAP_TEXTURE_SIZE;
+        // MAX_VERTEX_TEXTURE_IMAGE_UNITS = 0x8B4C
+        if (p === 0x8B4C) return _webgl_caps.MAX_VERTEX_TEXTURE_IMAGE_UNITS;
+        // MAX_TEXTURE_IMAGE_UNITS = 0x8872
+        if (p === 0x8872) return _webgl_caps.MAX_TEXTURE_IMAGE_UNITS;
+        // ALIASED_LINE_WIDTH_RANGE = 0x846E (returns Float32Array)
+        if (p === 0x846E) return new Float32Array([1, 1]);
+        return this.getParameter_orig ? this.getParameter_orig(p)
+          : proto.__orig_getParameter.call(this, p);
+      };
+      proto.__orig_getParameter = orig;
+    };
+    _patchCapOverride(WebGLRenderingContext.prototype);
+    if (window.WebGL2RenderingContext) {
+      const orig2 = WebGL2RenderingContext.prototype.getParameter;
+      WebGL2RenderingContext.prototype.getParameter = function (p) {
+        // MAX_COLOR_ATTACHMENTS = 0x8CDF (WebGL2 only)
+        if (p === 0x8CDF) return _webgl_caps.MAX_COLOR_ATTACHMENTS;
+        // MAX_DRAW_BUFFERS = 0x8824 (WebGL2 only)
+        if (p === 0x8824) return _webgl_caps.MAX_DRAW_BUFFERS;
+        // MAX_SAMPLES = 0x8D57 (WebGL2 only)
+        if (p === 0x8D57) return _webgl_caps.MAX_SAMPLES;
+        return orig.apply(this, arguments);
+      };
+    }
+  } catch (e) {}
+
+  // v0.12.132 — TouchEvent constructor + ontouchstart on mobile.
+  // Real mobile Chrome/Safari exposes window.TouchEvent, window.Touch,
+  // window.TouchList, and 'ontouchstart' in window. Desktop Chrome
+  // ALSO exposes these on touch-capable screens (hybrid laptops) but
+  // the `maxTouchPoints` differentiates. Headless Chromium sometimes
+  // drops these entirely — a direct bot tell.
+  try {
+    if (%(is_mobile)s) {
+      // Ensure TouchEvent exists (should on Playwright's Chromium but
+      // some embeddings strip it); define if missing.
+      if (typeof window.TouchEvent === 'undefined') {
+        window.TouchEvent = function TouchEvent() { return {}; };
+        window.Touch = function Touch() { return {}; };
+        window.TouchList = function TouchList() { return []; };
+      }
+      try {
+        Object.defineProperty(window, 'ontouchstart', {
+          value: null, writable: true, configurable: true,
+        });
+        Object.defineProperty(document, 'ontouchstart', {
+          value: null, writable: true, configurable: true,
+        });
+      } catch (e) {}
+    }
+  } catch (e) {}
+
+  // v0.12.132 — PointerEvent coherence with device_type.
+  // All modern browsers expose PointerEvent. The default pointerType
+  // on a synthetic event from Playwright is 'mouse' even on mobile
+  // UAs. Adsterra's engagement scripts check pointerType on first
+  // click/touchstart — bot with mobile UA sending mouse events = tell.
+  try {
+    const _is_mobile = %(is_mobile)s;
+    if (window.PointerEvent) {
+      const OrigPE = window.PointerEvent;
+      window.PointerEvent = function PointerEvent(type, init) {
+        init = init || {};
+        if (init.pointerType === undefined) {
+          init.pointerType = _is_mobile ? 'touch' : 'mouse';
+        }
+        return new OrigPE(type, init);
+      };
+      window.PointerEvent.prototype = OrigPE.prototype;
+    }
+  } catch (e) {}
+
+  // v0.12.132 — navigator.usb on desktop Chrome (Chrome 61+).
+  // Real desktop Chrome/Edge exposes navigator.usb (WebUSB API).
+  // Mobile Chrome does NOT expose it. Firefox/Safari don't either.
+  // Missing on a desktop Chrome UA = bot tell.
+  try {
+    const _is_mobile_usb = %(is_mobile)s;
+    const _is_safari_usb = %(is_safari)s;
+    if (!_is_mobile_usb && !_is_safari_usb) {
+      if (typeof navigator.usb === 'undefined') {
+        Object.defineProperty(Navigator.prototype, 'usb', {
+          get: () => ({
+            getDevices: () => Promise.resolve([]),
+            requestDevice: () => Promise.reject(
+              new DOMException('No device selected', 'NotFoundError')
+            ),
+            addEventListener: () => {},
+            removeEventListener: () => {},
+          }),
+          configurable: true,
+        });
+      }
+    }
+  } catch (e) {}
+
+  // v0.12.132 — navigator.share on mobile Chrome (Chrome 89+).
+  // Real mobile Chrome exposes navigator.share for the Web Share API.
+  // Desktop Chrome DOES expose it on Windows/Mac but not Linux.
+  // Mobile UA without share = bot tell.
+  try {
+    if (%(is_mobile)s) {
+      if (typeof navigator.share === 'undefined') {
+        Object.defineProperty(Navigator.prototype, 'share', {
+          value: function share(data) {
+            return Promise.reject(
+              new DOMException('Share canceled', 'AbortError')
+            );
+          },
+          writable: true, configurable: true,
+        });
+      }
+      if (typeof navigator.canShare === 'undefined') {
+        Object.defineProperty(Navigator.prototype, 'canShare', {
+          value: function canShare(data) { return true; },
+          writable: true, configurable: true,
+        });
+      }
+    }
+  } catch (e) {}
+
   // Font enumeration override via document.fonts.check
   try {
     const origCheck = document.fonts.check.bind(document.fonts);
@@ -346,6 +490,82 @@ def build_full_spoof_js(profile_id: str, os_family: str = "windows",
       return origDecoding.call(this, cfg);
     };
   } catch (e) {}
+
+  // v0.12.133 — HTMLVideoElement.canPlayType + HTMLAudioElement.canPlayType
+  // Adsterra's codec probe ALSO uses the legacy canPlayType() API, not
+  // only MediaCapabilities. Chromium headless returns "" (empty) for
+  // HEVC/H.265 and certain H.264 profiles; real Chrome returns "probably".
+  // Must match Chrome's responses exactly or detection fires.
+  try {
+    const _codec_responses = {
+      // H.264 variants
+      'video/mp4; codecs="avc1.42E01E"': 'probably',
+      'video/mp4; codecs="avc1.4D401E"': 'probably',
+      'video/mp4; codecs="avc1.64001E"': 'probably',
+      // HEVC/H.265 — real Chrome returns 'probably' on supported platforms
+      'video/mp4; codecs="hev1.1.6.L93.B0"': 'probably',
+      'video/mp4; codecs="hvc1.1.6.L93.B0"': 'probably',
+      // VP9
+      'video/webm; codecs="vp9"': 'probably',
+      'video/webm; codecs="vp09.00.10.08"': 'probably',
+      // AV1
+      'video/mp4; codecs="av01.0.04M.08"': 'probably',
+      // Containers alone — Chrome returns 'maybe'
+      'video/mp4': 'maybe',
+      'video/webm': 'maybe',
+      'video/ogg': 'maybe',
+      'audio/mp4': 'maybe',
+      'audio/mpeg': 'probably',
+      'audio/aac': 'probably',
+      'audio/wav; codecs="1"': 'probably',
+      'audio/webm; codecs="opus"': 'probably',
+    };
+    const origVCPT = HTMLVideoElement.prototype.canPlayType;
+    HTMLVideoElement.prototype.canPlayType = function (type) {
+      if (typeof type === 'string' && _codec_responses[type] !== undefined) {
+        return _codec_responses[type];
+      }
+      // Partial substring match for common probes
+      const t = (type || '').toLowerCase();
+      if (t.indexOf('avc1') !== -1 || t.indexOf('h264') !== -1) return 'probably';
+      if (t.indexOf('hev1') !== -1 || t.indexOf('hvc1') !== -1) return 'probably';
+      if (t.indexOf('vp9') !== -1 || t.indexOf('vp09') !== -1) return 'probably';
+      if (t.indexOf('av01') !== -1 || t.indexOf('av1') !== -1) return 'probably';
+      return origVCPT.call(this, type);
+    };
+    if (window.HTMLAudioElement) {
+      const origACPT = HTMLAudioElement.prototype.canPlayType;
+      HTMLAudioElement.prototype.canPlayType = function (type) {
+        if (typeof type === 'string' && _codec_responses[type] !== undefined) {
+          return _codec_responses[type];
+        }
+        const t = (type || '').toLowerCase();
+        if (t.indexOf('mpeg') !== -1 || t.indexOf('mp3') !== -1) return 'probably';
+        if (t.indexOf('aac') !== -1 || t.indexOf('mp4a') !== -1) return 'probably';
+        if (t.indexOf('opus') !== -1) return 'probably';
+        return origACPT.call(this, type);
+      };
+    }
+  } catch (e) {}
+
+  // v0.12.133 — MediaSource.isTypeSupported — the OTHER codec API.
+  // Streaming players (HLS/DASH) use this; so do fingerprinters.
+  // Chrome returns true for the same MP4/H.264/HEVC combos; Chromium
+  // headless returns false for HEVC.
+  try {
+    if (window.MediaSource && window.MediaSource.isTypeSupported) {
+      const origIsSupp = window.MediaSource.isTypeSupported;
+      window.MediaSource.isTypeSupported = function (type) {
+        const t = (type || '').toLowerCase();
+        if (t.indexOf('avc1') !== -1 || t.indexOf('h264') !== -1) return true;
+        if (t.indexOf('hev1') !== -1 || t.indexOf('hvc1') !== -1) return true;
+        if (t.indexOf('vp9') !== -1 || t.indexOf('vp09') !== -1) return true;
+        if (t.indexOf('av01') !== -1 || t.indexOf('av1') !== -1) return true;
+        if (t.indexOf('mp4a') !== -1 || t.indexOf('opus') !== -1) return true;
+        return origIsSupp.call(this, type);
+      };
+    }
+  } catch (e) {}
 """ % {
         "ua": json.dumps(chrome_ua),
         "brands": brands_json,
@@ -354,6 +574,69 @@ def build_full_spoof_js(profile_id: str, os_family: str = "windows",
         "vendor": json.dumps(vendor),
         "renderer": json.dumps(renderer),
         "is_safari": "true" if is_safari else "false",
+        # v0.12.131: platform-correct high-entropy values. Chrome's real
+        # Sec-CH-UA-Platform-Version differs per OS; hardcoded "15.0.0"
+        # looked like Windows 11 build 22000+ even on macOS/Android.
+        "platform_version": json.dumps({
+            "Windows": "10.0.0", "macOS": "10.15.7",
+            "Android": "13.0.0", "Linux": "",
+        }.get(platform_s, "10.0.0")),
+        "architecture": json.dumps(
+            "arm" if mobile_b or platform_s == "macOS" else "x86"
+        ),
+        "bitness": json.dumps("64"),
+        # v0.12.132: new keys
+        "is_mobile": "true" if mobile_b else "false",
+        "webgl_caps": json.dumps(_webgl_caps_for(platform_s, mobile_b)),
+    }
+
+
+def _webgl_caps_for(platform: str, is_mobile: bool) -> dict:
+    """Return realistic WebGL device capability constants.
+
+    SwiftShader (Chrome's software fallback, used by headless Chromium
+    out of the box) returns much smaller values than real GPU drivers.
+    Adsterra's fingerprint JS reads these and flags small values as
+    headless. Values here are typical of consumer hardware in each
+    category (surveyed from browserleaks + fingerprintjs 2024 data).
+    """
+    if platform == "iOS":
+        # iPhone 13+ Apple GPU
+        return {
+            "MAX_TEXTURE_SIZE": 16384,
+            "MAX_VIEWPORT_DIMS": 16384,
+            "MAX_RENDERBUFFER_SIZE": 16384,
+            "MAX_CUBE_MAP_TEXTURE_SIZE": 16384,
+            "MAX_VERTEX_TEXTURE_IMAGE_UNITS": 16,
+            "MAX_TEXTURE_IMAGE_UNITS": 16,
+            "MAX_COLOR_ATTACHMENTS": 8,
+            "MAX_DRAW_BUFFERS": 8,
+            "MAX_SAMPLES": 4,
+        }
+    if platform == "Android" or is_mobile:
+        # Snapdragon 8 Gen 2 / Pixel Tensor
+        return {
+            "MAX_TEXTURE_SIZE": 16384,
+            "MAX_VIEWPORT_DIMS": 16384,
+            "MAX_RENDERBUFFER_SIZE": 16384,
+            "MAX_CUBE_MAP_TEXTURE_SIZE": 16384,
+            "MAX_VERTEX_TEXTURE_IMAGE_UNITS": 16,
+            "MAX_TEXTURE_IMAGE_UNITS": 16,
+            "MAX_COLOR_ATTACHMENTS": 8,
+            "MAX_DRAW_BUFFERS": 8,
+            "MAX_SAMPLES": 4,
+        }
+    # Desktop (Windows/macOS/Linux) — real GPU
+    return {
+        "MAX_TEXTURE_SIZE": 32768,
+        "MAX_VIEWPORT_DIMS": 32768,
+        "MAX_RENDERBUFFER_SIZE": 32768,
+        "MAX_CUBE_MAP_TEXTURE_SIZE": 32768,
+        "MAX_VERTEX_TEXTURE_IMAGE_UNITS": 32,
+        "MAX_TEXTURE_IMAGE_UNITS": 32,
+        "MAX_COLOR_ATTACHMENTS": 8,
+        "MAX_DRAW_BUFFERS": 8,
+        "MAX_SAMPLES": 8,
     }
 
 

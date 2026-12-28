@@ -18,7 +18,7 @@ from __future__ import annotations
 import logging
 import random
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 log = logging.getLogger(__name__)
@@ -59,7 +59,9 @@ def synthesize_history(interests: list[str], *,
     pool.extend(_INTEREST_SITES["weather"])
     if not pool:
         pool = _INTEREST_SITES["news"]
-    now = datetime.now()
+    # v0.12.131 — timezone-aware so later comparisons with DB
+    # (which stores aware datetime) don't raise TypeError.
+    now = datetime.now(timezone.utc)
     out = []
     for _ in range(count):
         days_ago = random.uniform(0.5, 7.0)
@@ -82,8 +84,15 @@ def seed_if_needed(profile: Any) -> bool:
     if getattr(profile, "seed_history", None):
         return False
     created = getattr(profile, "created_at", None)
-    if created and (datetime.now() - created).total_seconds() < 86400:
-        return False
+    if created:
+        # v0.12.131 — DB stores created_at as timezone-aware; compare
+        # against tz-aware now to avoid TypeError.
+        now_tz = datetime.now(timezone.utc)
+        # Defensive: if some legacy row is naive, coerce it.
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=timezone.utc)
+        if (now_tz - created).total_seconds() < 86400:
+            return False
     interests = getattr(profile, "interests", []) or []
     profile.seed_history = synthesize_history(interests)
     log.info("aging: seeded %d history events into profile %s",
