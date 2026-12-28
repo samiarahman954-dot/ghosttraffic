@@ -323,9 +323,13 @@ class Worker:
                         timeout=session_timeout_s,
                     )
                 except asyncio.TimeoutError:
+                    # v0.12.139 — session_uuid is a UUID object, not
+                    # a string. UUIDs don't support slice notation.
+                    # Chef's traceback: TypeError("'UUID' object is
+                    # not subscriptable") at worker.py:328.
                     log.warning(
                         "session %s exceeded %ds timeout — killing",
-                        session_uuid[:8], session_timeout_s)
+                        str(session_uuid)[:8], session_timeout_s)
                     from ghosttraffic.journeys.types import JourneyResult
                     result = JourneyResult(
                         campaign_id=plan.campaign_id,

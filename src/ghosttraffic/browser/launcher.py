@@ -313,6 +313,15 @@ def context_options(profile: Profile, lease: ProxyLease | None,
                 "width": profile.screen_width,
                 "height": profile.screen_height,
             }
+            # v0.12.139 — macOS Retina DPR fix. Chef's CSV (Dec 28)
+            # showed macOS Chrome 131 + macOS Safari 18 profiles with
+            # window.devicePixelRatio=1 because LEAN mode only set
+            # device_scale_factor for mobile. Real Macs since 2012 are
+            # all Retina (DPR=2). Windows is DPR=1 (default) so skip
+            # there; only override when profile has DPR > 1.
+            dpr_d = getattr(profile, "device_pixel_ratio", None)
+            if dpr_d and dpr_d > 1:
+                opts["device_scale_factor"] = dpr_d
     else:
         # FULL mode (Chromium bundled): need every override to spoof
         # a believable Chrome. Legacy path, kept for compat.
