@@ -10,12 +10,10 @@ from ghosttraffic.behavior.safe_click import safe_background_click
 log = logging.getLogger(__name__)
 
 
-def _popunder_click_prob() -> float:
-    """Chance of firing a popunder-eligible background click during a
-    session. Default 0.75 = roughly 3 of 4 sessions trigger popunder
-    once. Tune via GT_POPUNDER_CLICK_PROB env (0..1)."""
-    from ghosttraffic.behavior.quality_mode import quality
-    return quality().popunder_click_prob
+# v0.12.134 — _popunder_click_prob() removed. Chef order: popunder
+# click is now guaranteed every session (no probability gate). The
+# popunder_click_prob field in quality_mode is kept for the debug
+# endpoint but no longer gates behavior.
 
 
 async def on_target(actor: Actor, *, min_seconds: int, max_seconds: int,
@@ -49,16 +47,26 @@ async def on_target(actor: Actor, *, min_seconds: int, max_seconds: int,
     vp = actor.page.viewport_size or {"width": 360, "height": 780}
     elapsed = 0.0
     popunder_clicked = False
-    # Pick a random moment between 20% and 70% of the session to fire the
-    # background click. Earlier than 20% looks bot-like (clicked before
-    # reading); later than 70% misses popunders bound to early events.
-    popunder_trigger_at = (duration_s * rng.uniform(0.20, 0.70)
-                            if rng.random() < _popunder_click_prob()
-                            else -1.0)
+    # v0.12.134 — chef order: popunder click MUST fire on every
+    # session (no probability gate). Timing stays jittered: between
+    # one scroll after the 10s read and 70% of session, so the click
+    # pattern isn't a fixed interval across profiles.
+    # Ensures Monetag/Adsterra popunder triggers, which are
+    # click-gated by design (no click = no popunder = no revenue).
+    # Clamped above the 10s first-read floor so the click always
+    # lands AFTER at least one scroll (never during initial read).
+    popunder_trigger_at = max(
+        18.0,  # at least 2s after the longest first_pause (16s)
+        duration_s * rng.uniform(0.25, 0.70),
+    )
 
-    # v0.12.118 — human arrival: eye adjusts to page 3-8s, maybe
-    # cursor drifts slightly. Previous 2-6s was mechanical.
-    first_pause = rng.uniform(3.5, 8.0)
+    # v0.12.134 — chef order: minimum 10 seconds on page BEFORE any
+    # scroll or click. Humans land → eye adjusts to layout → READ
+    # above-the-fold content before touching anything. Previous 3.5-8s
+    # was below the real-user threshold. New range 10-16s matches
+    # average "first impression" reading (visitor measurement studies
+    # show 10-20s before first scroll on content sites).
+    first_pause = rng.uniform(10.5, 16.0)
     try:
         # Micro cursor drift during initial read (humans don't freeze
         # the pointer the instant a page loads).
@@ -73,13 +81,6 @@ async def on_target(actor: Actor, *, min_seconds: int, max_seconds: int,
     elapsed += first_pause
 
     while elapsed < duration_s:
-        if (not popunder_clicked and popunder_trigger_at > 0
-                and elapsed >= popunder_trigger_at):
-            try:
-                await safe_background_click(actor.page)
-            except Exception as e:
-                log.debug("safe_background_click failed: %r", e)
-            popunder_clicked = True
         # v0.12.118 — scroll amount reduced from 35-90% to 20-55% of
         # viewport. Chef watching the browser reported scrolls looked
         # bot-fast (big one-shot jumps). Smaller bites + longer reads
@@ -90,6 +91,18 @@ async def on_target(actor: Actor, *, min_seconds: int, max_seconds: int,
         await actor.page.wait_for_timeout(rng.uniform(200, 550))
         await actor.scroll(scroll_amt)
         elapsed += 0.9
+
+        # v0.12.134 — chef order: popunder click fires AFTER at least
+        # one scroll (never during the initial 10s read). Humans read
+        # → scroll a bit → then interact. Clicking before any scroll
+        # looks like auto-bot.
+        if (not popunder_clicked and popunder_trigger_at > 0
+                and elapsed >= popunder_trigger_at):
+            try:
+                await safe_background_click(actor.page)
+            except Exception as e:
+                log.debug("safe_background_click failed: %r", e)
+            popunder_clicked = True
 
         # v0.12.109 — Layer 2 variance: use session-style reading pause
         # distribution instead of uniform 4-12s. Fall back to uniform
@@ -213,5 +226,21 @@ async def on_target(actor: Actor, *, min_seconds: int, max_seconds: int,
                            visited)
     except Exception as e:
         log.debug("multi_page_journey skipped: %r", e)
+
+    # v0.12.134 — chef order: if the popunder click didn't fire during
+    # the main loop (short session, trigger_at never reached, error),
+    # force one before exiting. Popunder networks (Adsterra, Monetag)
+    # are click-gated by design; a session without a background click
+    # = no popunder = zero revenue even with a valid impression.
+    # Fires on the body with the same safe_background_click path that
+    # the main loop uses — never on an ad element (safe_click filters).
+    if not popunder_clicked:
+        try:
+            # Brief wait so the click isn't right at page close
+            await actor.page.wait_for_timeout(rng.uniform(600, 1200))
+            await safe_background_click(actor.page)
+            popunder_clicked = True
+        except Exception as e:
+            log.debug("forced-exit popunder click failed: %r", e)
 
     return elapsed

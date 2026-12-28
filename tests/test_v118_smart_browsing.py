@@ -31,8 +31,8 @@ def test_scroll_tick_pause_slower():
 
 def test_target_first_pause_longer():
     body = open("src/ghosttraffic/journeys/target.py", encoding="utf-8").read()
-    # Was 2.0, 6.0 — now 3.5, 8.0
-    assert "rng.uniform(3.5, 8.0)" in body
+    # v118: 2.0,6.0 → 3.5,8.0. v134 (chef's 10s min): 3.5,8.0 → 10.5,16.0
+    assert "rng.uniform(10.5, 16.0)" in body
 
 
 def test_target_scroll_amount_reduced():

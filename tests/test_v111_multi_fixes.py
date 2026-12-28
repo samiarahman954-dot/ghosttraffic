@@ -83,6 +83,9 @@ def test_returning_cookies_scope():
 
 
 def test_multi_page_journey_distribution():
+    """v0.12.135 (chef order): every session visits ≥1 extra page.
+    Weighted distribution 1-5 pages.
+    """
     from ghosttraffic.behavior.multi_page_journey import should_visit_internal_page
     import random
     from collections import Counter
@@ -90,11 +93,11 @@ def test_multi_page_journey_distribution():
     rng = random.Random(42)
     for _ in range(1000):
         counts[should_visit_internal_page(rng)] += 1
-    # ~15% stay (0 extra), ~35% visit 1 more, ~25% visit 2 more
-    # Approximate (random sample)
-    assert counts[0] > 100
-    assert counts[1] > 200
-    assert counts[2] > 150
+    # No 0-page sessions; 1 is most common; range 1-5
+    assert counts[0] == 0
+    assert counts[1] > 250  # ~35%
+    assert counts[2] > 200  # ~30%
+    assert counts[3] > 100  # ~20%
 
 
 def test_lean_script_includes_hw_override():

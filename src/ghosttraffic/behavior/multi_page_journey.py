@@ -18,11 +18,17 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-# 60% of sessions visit a second internal page
-# 25% visit a third page
-# 15% stay on target page only (bounce-ish)
-_SECOND_PAGE_PROB = 0.60
-_THIRD_PAGE_PROB = 0.25
+# v0.12.135 — chef order: every session MUST visit extra internal
+# pages (no 0-page sessions), but the NUMBER varies widely so profiles
+# don't share a pattern. Weighted range 1-5 pages:
+#   1 page  → 35%  (quick skim)
+#   2 pages → 30%  (typical reader)
+#   3 pages → 20%  (engaged reader)
+#   4 pages → 10%  (deep dive)
+#   5 pages → 5%   (binge)
+# Distribution is session-level random — no hardcoded persona-page
+# mapping, so two sessions of the same profile get different counts.
+_PAGE_COUNT_WEIGHTS = ((1, 0.35), (2, 0.30), (3, 0.20), (4, 0.10), (5, 0.05))
 
 # v0.12.114 — home-first flow probability
 # 70% of sessions: land on home page FIRST, browse, click a blog post,
@@ -32,13 +38,18 @@ _HOME_FIRST_PROB = 0.70
 
 
 def should_visit_internal_page(rng: random.Random) -> int:
-    """Return number of extra internal pages to visit (0, 1, or 2)."""
+    """Return number of extra internal pages to visit (guaranteed ≥1).
+
+    v0.12.135 — chef order: every session visits at least 1 extra
+    page. Pattern diversity preserved via weighted random 1-5.
+    """
     r = rng.random()
-    if r < _THIRD_PAGE_PROB:
-        return 2
-    if r < _SECOND_PAGE_PROB:
-        return 1
-    return 0
+    cum = 0.0
+    for n, w in _PAGE_COUNT_WEIGHTS:
+        cum += w
+        if r < cum:
+            return n
+    return 1  # safety floor
 
 
 def should_home_first(rng: random.Random) -> bool:
