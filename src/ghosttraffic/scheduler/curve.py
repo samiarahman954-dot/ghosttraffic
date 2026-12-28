@@ -26,7 +26,35 @@ def shape_for_date(date: _dt.date) -> dict[int, float]:
     v0.12.58 — different weekday vs weekend SHAPE means the planner's
     output varies per day, so a detector cannot learn one fixed
     distribution from amader daily plans.
+
+    v0.12.141 — chef control via GT_SPREAD_MODE env:
+      "natural" (default): diurnal peak-weighted (above)
+      "even": flat across all hours (24-hour uniform)
+      "waking": flat across 8am-10pm local, zero elsewhere (14 hours)
+      "aggressive": concentrated at peak hours only (18-22 local)
     """
+    import os
+    mode = os.environ.get("GT_SPREAD_MODE", "natural").lower().strip()
+
+    if mode == "even":
+        return {h: 1.0 for h in range(24)}
+
+    if mode == "waking":
+        # Flat spread across 8 AM - 10 PM local (14 hours), zero
+        # elsewhere so visitors look like real humans (no 3 AM traffic).
+        return {h: (1.0 if 8 <= h < 22 else 0.0) for h in range(24)}
+
+    if mode == "aggressive":
+        # Concentrated peak-only (18-22 local = evening entertainment)
+        return {
+            h: (3.0 if 18 <= h < 22 else
+                1.5 if 12 <= h < 18 else
+                0.8 if 9 <= h < 12 else
+                0.0)
+            for h in range(24)
+        }
+
+    # Default: natural diurnal curve (weekday/weekend variation)
     dow = date.weekday()  # 0=Mon .. 6=Sun
     if dow < 5:  # weekdays
         return DEFAULT_SHAPE_LOCAL_HOUR
@@ -41,11 +69,23 @@ def shape_for_date(date: _dt.date) -> dict[int, float]:
 
 
 def hourly_weights_utc(total_sessions: int, tz_offset_hours: int,
-                        shape: dict[int, float] | None = None) -> dict[int, int]:
+                        shape: dict[int, float] | None = None,
+                        rng: random.Random | None = None) -> dict[int, int]:
+    """Distribute sessions across UTC hours following the local-time
+    shape. v0.12.141 — fixes a small-n clumping bug where the fallback
+    loop sorted by current count (all zeros) and fell back to hour
+    number, dumping every session into UTC hours 0-2 regardless of
+    geography. Now the fallback picks hours by WEIGHT descending, so
+    each session lands in its country's heaviest-weight slot. For small
+    n (2-5) this gives real spread: session 1 at the heaviest hour,
+    session 2 at the second-heaviest, etc.
+    """
     shape = shape or DEFAULT_SHAPE_LOCAL_HOUR
+    rng = rng or random.Random()
     total_weight = sum(shape.values())
     per_hour: dict[int, int] = {h: 0 for h in range(24)}
 
+    # Initial allocation by rounding (works well for large n)
     for local_h, w in shape.items():
         n = int(round(total_sessions * (w / total_weight)))
         utc_h = (local_h - tz_offset_hours) % 24
@@ -53,11 +93,19 @@ def hourly_weights_utc(total_sessions: int, tz_offset_hours: int,
 
     diff = total_sessions - sum(per_hour.values())
     if diff != 0:
-        hours = sorted(per_hour.keys(), key=lambda h: -per_hour[h])
-        for h in hours:
+        # v0.12.141 — SORT BY WEIGHT, not by current count. Each local
+        # hour gets its UTC-mapped index, and we pick heaviest-first.
+        # Add small jitter to the sort key so chef's plans aren't
+        # deterministic per date.
+        local_hours_sorted = sorted(
+            shape.keys(),
+            key=lambda h: -shape[h] - rng.random() * 0.01,
+        )
+        for local_h in local_hours_sorted:
             if diff == 0:
                 break
-            per_hour[h] += (1 if diff > 0 else -1)
+            utc_h = (local_h - tz_offset_hours) % 24
+            per_hour[utc_h] += (1 if diff > 0 else -1)
             diff += -1 if diff > 0 else 1
     return per_hour
 

@@ -79,6 +79,12 @@ _KNOWN_KEYS = [
     "GT_CURL_IMPERSONATE_FLAVOR",
     "GT_DIRECT_MODE",  # test mode: use local WiFi, no proxy
     "GT_HEADLESS",     # 0 = show Chromium windows; 1 = run hidden
+    "GT_SPREAD_MODE",  # v0.12.141 — timing spread for daily sessions.
+                        #     "natural" (default): peak-weighted diurnal
+                        #     curve matching real blog traffic.
+                        #     "waking": flat 8am-10pm local per visitor.
+                        #     "even": uniform 24-hour spread.
+                        #     "aggressive": concentrated evening peak.
     "GT_USE_CHROME",   # 1 = use real Google Chrome (not Chromium);
                         #     requires Chrome installed on the user's PC.
                         #     Fixes "ads not showing" on Adsterra/Monetag
