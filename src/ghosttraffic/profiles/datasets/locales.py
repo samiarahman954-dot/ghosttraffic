@@ -95,15 +95,50 @@ LANGUAGE_STACKS: dict[str, list[list[str]]] = {
     "GB": [["en-GB", "en"], ["en-GB", "en-US", "en"]],
     "CA": [["en-CA", "en"], ["fr-CA", "en-CA", "en"], ["en-US", "en"]],
     "AU": [["en-AU", "en"], ["en-AU", "en-GB", "en"]],
-    "DE": [["de-DE", "de", "en"], ["de-DE", "de"], ["en-US", "de", "en"]],
-    # v0.12.116 — new country stacks
-    "BG": [["bg-BG", "bg", "en"], ["bg-BG", "bg"], ["en-US", "bg", "en"]],
+    # v0.12.140 — chef's SitePulse CSV (Dec 28) showed DE + FI profiles
+    # sending Accept-Language: en-US which SitePulse read as "Language:
+    # en-US" on a Germany/Finland geo = instant locale mismatch flag.
+    # Fix: make native language ALWAYS primary. English-flavored options
+    # keep en as secondary but never primary for non-English countries.
+    "DE": [["de-DE", "de", "en-US", "en"], ["de-DE", "de"],
+           ["de-DE", "de", "en"], ["de-AT", "de", "en"]],
+    "BG": [["bg-BG", "bg", "en"], ["bg-BG", "bg"],
+           ["bg-BG", "ru", "en"], ["bg-BG", "bg", "en-US", "en"]],
     "CH": [["de-CH", "de", "en"], ["fr-CH", "fr", "en"],
-           ["it-CH", "it", "en"], ["en-US", "de-CH", "en"]],
+           ["it-CH", "it", "en"], ["de-CH", "de-DE", "en"]],
     "DJ": [["fr-DJ", "fr", "ar", "en"], ["ar-DJ", "ar", "fr"],
-           ["en-US", "fr", "en"]],
+           ["fr-FR", "fr", "ar", "en"]],
     "FI": [["fi-FI", "fi", "en"], ["fi-FI", "fi"],
-           ["en-US", "fi", "en"], ["sv-FI", "sv", "fi", "en"]],
+           ["fi-FI", "fi", "en-US", "en"], ["sv-FI", "sv", "fi", "en"]],
+    # v0.12.140 — additional country stacks for _TIER1_DEFAULTS geos
+    "FR": [["fr-FR", "fr", "en"], ["fr-FR", "fr"],
+           ["fr-FR", "fr", "en-US", "en"]],
+    "IT": [["it-IT", "it", "en"], ["it-IT", "it"],
+           ["it-IT", "it", "en-US", "en"]],
+    "ES": [["es-ES", "es", "en"], ["es-ES", "es"],
+           ["es-ES", "ca", "es", "en"], ["es-ES", "es", "en-US", "en"]],
+    "NL": [["nl-NL", "nl", "en"], ["nl-NL", "nl"],
+           ["nl-NL", "en-US", "nl", "en"]],
+    "SE": [["sv-SE", "sv", "en"], ["sv-SE", "sv"],
+           ["sv-SE", "en-US", "sv", "en"]],
+    "NO": [["nb-NO", "no", "en"], ["nb-NO", "no"],
+           ["nn-NO", "nb", "no", "en"]],
+    "JP": [["ja-JP", "ja", "en"], ["ja-JP", "ja"],
+           ["ja-JP", "en-US", "ja", "en"]],
+    "SG": [["en-SG", "en"], ["zh-SG", "en", "zh"],
+           ["en-SG", "ms", "ta", "en"]],
+    "NZ": [["en-NZ", "en"], ["en-NZ", "en-GB", "en"]],
+    "IE": [["en-IE", "en"], ["en-IE", "en-GB", "en"], ["ga-IE", "en", "ga"]],
+    "BE": [["nl-BE", "nl", "fr", "en"], ["fr-BE", "fr", "nl", "en"],
+           ["nl-BE", "nl"]],
+    "AT": [["de-AT", "de", "en"], ["de-AT", "de"]],
+    "PT": [["pt-PT", "pt", "en"], ["pt-PT", "pt"]],
+    "DK": [["da-DK", "da", "en"], ["da-DK", "da"]],
+    "PL": [["pl-PL", "pl", "en"], ["pl-PL", "pl"]],
+    "CZ": [["cs-CZ", "cs", "en"], ["cs-CZ", "cs", "sk", "en"]],
+    "GR": [["el-GR", "el", "en"], ["el-GR", "el"]],
+    "RO": [["ro-RO", "ro", "en"], ["ro-RO", "ro"]],
+    "HU": [["hu-HU", "hu", "en"], ["hu-HU", "hu"]],
 }
 
 
