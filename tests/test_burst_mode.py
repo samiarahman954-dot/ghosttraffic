@@ -1,72 +1,81 @@
-"""Regression: small test runs (≤20 sessions) must collapse to a
-15-minute burst so chef doesn't see one stranded session 3 hours in
-the future. Day-curve spread is kept for production-scale (>20)."""
+"""v0.12.142 — burst mode superseded. Old test required ≤20 session
+runs to collapse to 90s window. Chef found this destroyed natural
+spread (sessions fired back-to-back instead of over hours). v142
+removes the auto-burst; test now verifies the OPT-IN burst env still
+works."""
 import time
 import inspect
+import os
+import uuid
+from unittest.mock import MagicMock
 
 import ghosttraffic.scheduler.planner as sp
+from ghosttraffic.campaigns.schema import Campaign
+from ghosttraffic.scheduler.planner import commit_plan
 
 
-def test_burst_logic_in_source():
+def test_burst_env_flag_in_source():
+    """commit_plan supports GT_PLAN_BURST=1 for debugging."""
     src = inspect.getsource(sp.commit_plan)
-    assert "<= 20" in src or "<=20" in src, (
-        "commit_plan must burst small runs (≤20)"
-    )
+    assert "GT_PLAN_BURST" in src, "commit_plan must honor GT_PLAN_BURST env"
 
 
-def test_6_sessions_all_fit_in_90s_window(monkeypatch):
-    """Simulate chef's exact case: 6 sessions dispatched with
-    concurrency=3. All due times should be within ~90 s so chef sees
-    3 browsers launch in parallel (concurrency visible)."""
-    from ghosttraffic.scheduler.planner import commit_plan
-    from ghosttraffic.campaigns.schema import Campaign
-    from unittest.mock import MagicMock
-    import uuid
-
-    camp = Campaign(
+def _camp():
+    return Campaign(
         id=str(uuid.uuid4()), name="test", target_url="https://x.com/",
-        target_hostname="x.com", keywords=["kw"],
+        target_hostname="x.com", target_keywords=["kw"],
         geo_allowlist=["US"], device_allowlist=["desktop"],
     )
-    # Mock the queue so no Redis call is made.
+
+
+def test_6_sessions_spread_not_burst(monkeypatch):
+    """v142: 6 sessions should SPREAD (across hours), not collapse."""
+    monkeypatch.delenv("GT_PLAN_BURST", raising=False)
     q = MagicMock()
-    enqueued_jobs = []
-    def _capture(jobs):
-        enqueued_jobs.extend(jobs)
+    enqueued = []
+    def _cap(jobs):
+        enqueued.extend(jobs)
         return len(jobs)
-    q.enqueue_many = _capture
+    q.enqueue_many = _cap
 
     now = time.time()
-    n = commit_plan(camp, target_sessions=6, queue=q)
-    assert n == 6, f"expected 6 jobs, got {n}"
-    for j in enqueued_jobs:
-        delta = j.due_epoch - now
-        assert 0 <= delta <= 95, (
-            f"job due_epoch out of burst window: +{delta:.0f}s "
-            f"(expected 0-90s so concurrency is visible)"
-        )
-
-
-def test_large_run_keeps_day_curve(monkeypatch):
-    """100 sessions: NOT burst — spread naturally across hours."""
-    from ghosttraffic.scheduler.planner import commit_plan
-    from ghosttraffic.campaigns.schema import Campaign
-    from unittest.mock import MagicMock
-    import uuid
-
-    camp = Campaign(
-        id=str(uuid.uuid4()), name="test", target_url="https://x.com/",
-        target_hostname="x.com", keywords=["kw"],
-        geo_allowlist=["US"], device_allowlist=["desktop"],
+    n = commit_plan(_camp(), target_sessions=6, queue=q)
+    assert n == 6
+    dues = sorted(j.due_epoch for j in enqueued)
+    span_s = dues[-1] - dues[0]
+    assert span_s > 1800, (
+        f"v142: 6 sessions should span > 30 min, got {span_s:.0f}s"
     )
+
+
+def test_burst_opt_in_still_works(monkeypatch):
+    """GT_PLAN_BURST=1 restores old 90-second burst for debugging."""
+    monkeypatch.setenv("GT_PLAN_BURST", "1")
     q = MagicMock()
-    enqueued_jobs = []
-    q.enqueue_many = lambda jobs: (enqueued_jobs.extend(jobs) or len(jobs))
+    enqueued = []
+    def _cap(jobs):
+        enqueued.extend(jobs)
+        return len(jobs)
+    q.enqueue_many = _cap
 
     now = time.time()
-    commit_plan(camp, target_sessions=100, queue=q)
-    # At least some jobs should be >30 min out (natural day spread).
-    spread = max(j.due_epoch for j in enqueued_jobs) - now
-    assert spread > 30 * 60, (
-        f"100-session plan should span >30min, got {spread/60:.0f}min"
-    )
+    commit_plan(_camp(), target_sessions=6, queue=q)
+    for j in enqueued:
+        delta = j.due_epoch - now
+        assert 0 <= delta <= 95, f"burst mode: {delta:.0f}s not in 0-90"
+
+
+def test_large_run_still_spreads(monkeypatch):
+    """100 sessions still spread across ~24 hours."""
+    monkeypatch.delenv("GT_PLAN_BURST", raising=False)
+    q = MagicMock()
+    enqueued = []
+    def _cap(jobs):
+        enqueued.extend(jobs)
+        return len(jobs)
+    q.enqueue_many = _cap
+
+    commit_plan(_camp(), target_sessions=100, queue=q)
+    dues = sorted(j.due_epoch for j in enqueued)
+    span_hr = (dues[-1] - dues[0]) / 3600.0
+    assert 18 < span_hr < 25, f"100 sessions span {span_hr:.1f}h — not ~24h"

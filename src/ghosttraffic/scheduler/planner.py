@@ -167,40 +167,46 @@ def commit_plan(campaign: Campaign, *, target_sessions: int,
     if not rows:
         return 0
 
-    # The day-curve planner pins each job to a specific UTC hour of `date`.
-    # For a small test run late in the day, every planned slot is in the
-    # PAST — fine, pop_due picks them up straight away. But for a run early
-    # in the day, every slot is in the future, so chef hits Start, workers
-    # spin, and the queue appears "stuck" at pending=N / inflight=0 for
-    # hours. Rescale: if the earliest planned due is more than 60 s in the
-    # future OR more than 1 h in the past, shift the whole plan so it starts
-    # ~10 s from now and keeps the relative spacing.
+    # v0.12.142 — "schedule from now" window. Chef's complaint:
+    # Start click at 9 AM BD → all sessions fire back-to-back no wait.
+    # Two historical bugs caused this:
+    #   1) Small runs (≤20) were COLLAPSED to a 90-second burst so
+    #      chef could "see concurrency work" in a test. But chef uses
+    #      it for real traffic, so the collapse killed natural spread.
+    #   2) Larger runs anchored to calendar midnight — if chef clicked
+    #      Start late in the day, half the slots were past-due and
+    #      drained immediately.
+    #
+    # New behavior: regardless of run size, re-anchor the plan so the
+    # earliest session fires ~30 s from NOW, and the full plan spans
+    # the next 24 hours (preserving the relative spacing jitter).
+    # Chef gets natural gaps whatever time they click Start.
+    #
+    # Env override:
+    #   GT_PLAN_BURST=1  — force the old test-burst (90 s) for debugging.
+    import os as _os
     now = _time.time()
-    # Small test runs (≤20 sessions) collapse to a 15-minute burst
-    # starting ~10 s from now, so chef sees every session complete in
-    # one sitting instead of having one stranded 3 hours in the future
-    # by the day-curve. Larger runs (production) keep the natural
-    # hourly distribution across the geo's waking hours — essential
-    # for CPM and detection safety at scale.
-    if len(rows) <= 20:
-        # Small test burst: all sessions due within the next ~90 s so
-        # chef's configured concurrency is visible (if concurrency=3,
-        # chef sees 3 browsers launch together). Previous "spread
-        # across 15 min" hid concurrency because only 1 session was
-        # due at any moment.
-        #
-        # 5-30 s per-session jitter still keeps the start times varied
-        # — so detectors don't see N perfectly-synced sessions from
-        # one subnet — without stretching the batch so long that
-        # workers idle between jobs.
+    burst_test = _os.environ.get("GT_PLAN_BURST", "").strip() in ("1", "true", "yes")
+    if burst_test:
         for r in rows:
             r["due_epoch"] = now + rng.uniform(5, 90)
     else:
-        earliest = min(r["due_epoch"] for r in rows)
-        if earliest > now + 60 or earliest < now - 3600:
-            shift = (now + 10) - earliest
-            for r in rows:
-                r["due_epoch"] = r["due_epoch"] + shift
+        # Re-anchor: earliest = now + 30s, span = N × 50 min (clamped
+        # to 24 h). Each session spaced evenly in a bucket with ±30%
+        # jitter so gaps look natural (65-115 min avg for Daily=10,
+        # etc.) instead of mathematical grid.
+        rows_sorted = sorted(rows, key=lambda r: r["due_epoch"])
+        target_first = now + 30.0
+        # Target span: ~85 min × count, clamped between 1 h and 24 h.
+        # Daily=10 → ~14 h spread (gap ~85 min each with jitter).
+        # Daily=20 → ~24 h (clamped), gap ~72 min.
+        # Daily=100+ → 24 h (clamped), gap <15 min.
+        target_span = max(3600.0, min(24 * 3600.0, len(rows_sorted) * 85 * 60.0))
+        bucket = target_span / len(rows_sorted)
+        for i, r in enumerate(rows_sorted):
+            base = target_first + i * bucket
+            jitter = rng.uniform(-bucket * 0.30, bucket * 0.30)
+            r["due_epoch"] = max(target_first, base + jitter)
 
     job_objs = [
         new_job(campaign.id, r["due_epoch"],
