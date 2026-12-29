@@ -268,6 +268,30 @@ async def visit_internal_pages(page, rng: random.Random,
                 await page.wait_for_timeout(per_scroll_dwell * 1000)
         except Exception:
             pass
+
+        # v0.12.143 — chef order: EVERY internal page MUST get 1 safe
+        # click to trigger popunder. Chef's site has popunder ad network
+        # (Monetag quge5/uplcm) that hooks into page click listener.
+        # Each internal page = another popunder impression + potential
+        # smartlink click. Click lands on safe background (not ad, not
+        # link) so visitor stays on page, popunder fires in new tab,
+        # closes in background after short dwell.
+        try:
+            from ghosttraffic.behavior.safe_click import safe_background_click
+            # 500-1500ms pre-click settle — visitor finishes reading,
+            # cursor settles, then click.
+            await page.wait_for_timeout(rng.uniform(500, 1500))
+            clicked = await safe_background_click(page, attempts=8)
+            if clicked:
+                # Short pause after click so popunder script has time
+                # to open + close its tab. Chef's popunder ~1.5-3s to
+                # open + 2s auto-close = 4-5s total.
+                await page.wait_for_timeout(rng.uniform(2_000, 4_500))
+            else:
+                log.debug("multi-page: no safe click point on %s", next_url)
+        except Exception as e:
+            log.debug("multi-page popunder click failed: %r", e)
+
         visited += 1
 
     return visited
