@@ -2393,10 +2393,21 @@ _STEALTH_TEMPLATE = r"""
   } catch(e){}
 
   // ---- Notification.permission default ----------------------------------
+  // v0.12.144 — must MATCH navigator.permissions.query('notifications').
+  // Traffic Sentinel #35 (30 pt): detectors cross-check these two APIs
+  // and flag when they disagree. Previously Notification.permission
+  // always returned 'default' while permissions.query could return
+  // 'denied' for same profile — a lie.
   try {
     if (window.Notification) {
+      // Compute per-profile value using same hash as permissions.query
+      // block below (so both APIs return identical answer).
+      const _gtNH = (FP && FP.seed_hash) || 0;
+      const _gtNPick = (idx, choices) =>
+        choices[Math.abs((_gtNH >> (idx * 3)) % choices.length)];
+      const _gtNotifState = _gtNPick(0, ['default', 'default', 'denied']);
       Object.defineProperty(Notification, 'permission',
-        { get: () => 'default', configurable: true });
+        { get: () => _gtNotifState, configurable: true });
     }
   } catch(e){}
 

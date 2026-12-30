@@ -3,7 +3,9 @@ from __future__ import annotations
 import random
 
 from ghosttraffic.behavior.actor import Actor
-from ghosttraffic.journeys.entries._base import goto_with_referrer
+from ghosttraffic.journeys.entries._referrer_visit import (
+    visit_referrer_then_target,
+)
 
 
 _SUBS = ["technology", "gadgets", "frugal", "deals", "buildapc",
@@ -15,7 +17,11 @@ async def enter_via_reddit(actor: Actor, *, target_url: str,
                             **_: object) -> bool:
     rng = rng or random.Random()
     sub = rng.choice(_SUBS)
-    ref = f"https://www.reddit.com/r/{sub}/"
-    await goto_with_referrer(actor.page, target_url, referrer=ref)
+    # Use old.reddit.com — lower JS burden, less bot detection,
+    # still a valid Reddit referrer.
+    ref = f"https://old.reddit.com/r/{sub}/"
+    await visit_referrer_then_target(
+        actor.page, referrer_url=ref, target_url=target_url, rng=rng,
+    )
     await actor.page.wait_for_timeout(rng.randint(400, 1200))
     return True
