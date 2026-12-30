@@ -272,10 +272,22 @@ _STEALTH_TEMPLATE = r"""
   } catch(e){}
 
   // ---- navigator.webdriver ------------------------------------------------
+  // v0.12.145 — chef's Traffic Sentinel flagged "Changed: webdriver-getter"
+  // = +45 pt per session. Previous code: Object.defineProperty(Navigator
+  // .prototype, 'webdriver', {get: () => undefined}). This CREATES a
+  // descriptor on the prototype, which detectors catch with
+  // Object.getOwnPropertyDescriptor(Navigator.prototype, 'webdriver').
+  // Real browsers don't have webdriver at all — descriptor is undefined.
+  //
+  // Patchright already hides navigator.webdriver via its own kernel patch.
+  // Our extra JS override was redundant AND made the leak visible.
+  //
+  // Fix: DELETE any existing webdriver property, leave patchright's
+  // native-level hide intact. Detector sees: 'webdriver' not in nav,
+  // no descriptor, no getter — matches a real browser.
   try {
-    Object.defineProperty(Navigator.prototype, 'webdriver', {
-      get: () => undefined, configurable: true,
-    });
+    try { delete Navigator.prototype.webdriver; } catch(e){}
+    try { delete navigator.webdriver; } catch(e){}
   } catch(e){}
 
   // ---- CDP Runtime.enable leak defence (v0.12.42) -----------------------
@@ -2982,11 +2994,12 @@ def _build_lean_init_script(profile: Profile, fp: Fingerprint) -> str:
   const _tzOffset = {tz_offset_minutes};
   const _tzName = "{profile.timezone}";
 
-  // ---- 1. webdriver (belt + suspenders over Patchright) ------------------
+  // ---- 1. webdriver — DELETE, not override ------------------------------
+  // v0.12.145 — Object.defineProperty leaves "webdriver-getter" leak.
+  // Patchright handles this natively. We just ensure deleted.
   try {{
-    Object.defineProperty(Navigator.prototype, 'webdriver', {{
-      get: () => undefined, configurable: true,
-    }});
+    try {{ delete Navigator.prototype.webdriver; }} catch (e) {{}}
+    try {{ delete navigator.webdriver; }} catch (e) {{}}
   }} catch (e) {{}}
 
   // ---- 1b. v0.12.111 per-profile hardware variance -----------------------

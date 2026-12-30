@@ -21,6 +21,19 @@ DATACENTER_TOKENS = (
     "ovh", "hetzner", "vultr", "oracle", "microsoft", "azure", "contabo",
     "leaseweb", "choopa", "akamai", "fastly", "cloudflare", "scaleway",
     "server", "hosting", "datacenter", "colo",
+    # v0.12.145 — chef's Traffic Sentinel caught these specific
+    # SmartProxy-leaked datacenter ASNs (Dec 30 report):
+    #   AS147049 PacketHub S.A. (Seattle) — flagged "hosting + vpn"
+    #   AS137409 GSL Networks Pty LTD (Dallas) — flagged "hosting + vpn"
+    "packethub", "gsl networks", "gsl ", "pty ltd",
+    # Common hosting/VPN ASN keywords SmartProxy pools sometimes leak
+    "psychz", "limestone", "dedi", "colocation", "quadranet",
+    "frantech", "buyvm", "ramnode", "sharktech", "inception",
+    "nexril", "cogent", "hivelocity", "worldstream", "velianet",
+    # VPN-branded ASNs (residential proxies sometimes use shared
+    # commercial VPN pools — Traffic Sentinel flags these as proxy)
+    "nordvpn", "expressvpn", "mullvad", "protonvpn", "privateinternet",
+    "mnd", "hwholdings", "m247", "datacamp", "clouvider",
 )
 
 
