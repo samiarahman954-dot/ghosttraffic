@@ -47,11 +47,21 @@ async def _goto_with_sec_fetch_spoof(page: Page, url: str, *,
     async def _patch(route):
         try:
             req = route.request
-            # Only patch top-level document navigation matching our URL
-            if handled["done"] or req.resource_type != "document":
+            # v0.12.150 — chef's Twitter sessions still flagged "forged
+            # referrer" because strict URL match (req.url == url) failed
+            # when Chromium normalized the URL (trailing slash removed,
+            # percent-encoding, port stripping, etc.). Switched to:
+            # patch the FIRST top-level document request through this
+            # handler, whatever its URL — the handler scope is this
+            # single goto call, so the first doc IS the target nav.
+            if handled["done"]:
                 await route.continue_()
                 return
-            if req.url.rstrip("/") != url.rstrip("/"):
+            if req.resource_type != "document":
+                await route.continue_()
+                return
+            # Only patch the MAIN frame navigation, not iframes
+            if req.frame and req.frame != page.main_frame:
                 await route.continue_()
                 return
             headers = dict(req.headers)

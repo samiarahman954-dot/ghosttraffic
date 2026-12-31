@@ -98,8 +98,11 @@ def test_route_handler_uninstalls_itself():
     assert "page.unroute" in src
 
 
-def test_route_handler_only_patches_target_url():
-    """Must only patch the main doc nav, not every request."""
+def test_route_handler_only_patches_main_doc_nav():
+    """v0.12.150 — removed strict URL match (broke on normalization).
+    Patch now fires on first main-frame document request through
+    this handler's scope."""
     src = _base_src()
-    assert 'req.url.rstrip("/") != url.rstrip("/")' in src
     assert "resource_type" in src
+    assert "main_frame" in src
+    assert 'handled["done"] = True' in src
