@@ -104,6 +104,22 @@ class SmartProxyProvider(ProxyProvider):
                                 for w in city.replace("_", " ").split())
             if city_tok:
                 parts.append(f"city-{city_tok}")
+        # v0.12.151 — chef's SmartProxy dashboard exposes per-session
+        # ASN selection via asn-XXXXX param in username. Default is
+        # "Random" (any ASN from pool) which gave chef datacenter IPs
+        # (PacketHub AS147049, GSL AS137409) → Traffic Sentinel flagged
+        # VPN+45. Chef can set SMARTPROXY_ASN_WHITELIST env to a
+        # comma-separated list of ASN numbers (e.g. "7922,701,7018")
+        # and we pick one at random per session. Only real residential
+        # ISP ASNs → zero datacenter leak → Real 0 verdict.
+        asn_whitelist = os.environ.get("SMARTPROXY_ASN_WHITELIST", "").strip()
+        if asn_whitelist:
+            asns = [a.strip() for a in asn_whitelist.split(",")
+                    if a.strip().isdigit()]
+            if asns:
+                import random
+                chosen_asn = random.choice(asns)
+                parts.append(f"asn-{chosen_asn}")
         parts.append(f"session-{token}")
         parts.append(f"life-{mins}")
         username = "_".join(parts)

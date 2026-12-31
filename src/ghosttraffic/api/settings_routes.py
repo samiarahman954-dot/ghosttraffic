@@ -66,6 +66,10 @@ _KNOWN_KEYS = [
     "OXYLABS_USERNAME", "OXYLABS_PASSWORD",
     "SMARTPROXY_USERNAME", "SMARTPROXY_PASSWORD",
     "SMARTPROXY_HOST", "SMARTPROXY_PORT",
+    # v0.12.151 — comma-separated ASN whitelist for residential ISP
+    # selection (e.g. "7922,701,7018,21928,20115,22773,209"). Empty
+    # = SmartProxy pool default (any ASN, includes datacenter leaks).
+    "SMARTPROXY_ASN_WHITELIST",
     # Adsterra
     "ADSTERRA_API_KEY",
     # Alerts
