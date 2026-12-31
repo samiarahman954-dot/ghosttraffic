@@ -307,8 +307,13 @@ class Worker:
             # chef watches "running..." forever. Default 15 min covers
             # the slowest healthy session (deep_read persona ~10 min)
             # with headroom, kills the pathological case.
+            # v0.12.150 — bumped 900→1500s. Chef's 3-hop + warmup +
+            # target + multi-page averaged 460-830s on slow residential
+            # proxies, with 15% hitting the 900s ceiling and dying
+            # before target dwell completed. 1500s (25 min) absorbs
+            # the slow proxies + leaves deep_read persona headroom.
             session_timeout_s = int(
-                os.environ.get("GT_SESSION_TIMEOUT_S", "900"))
+                os.environ.get("GT_SESSION_TIMEOUT_S", "1500"))
             async with self.controller.session(profile, lease) as sess:
                 actor = Actor(sess)
                 runner = JourneyRunner(

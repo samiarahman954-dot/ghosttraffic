@@ -53,10 +53,12 @@ def test_trap_link_filter_blocks_zero_opacity():
     assert "parseFloat(cs.opacity) === 0" in src
 
 
-def test_trap_link_filter_blocks_tiny_elements():
-    """Zero-sized links are honeypot."""
+def test_trap_link_filter_blocks_far_offscreen_position():
+    """v0.12.150 — size-check removed (killed valid below-fold cards).
+    Now only off-screen positioning (<-5000px) counts as honeypot."""
     src = _multi_page_src()
-    assert "r.width < 4" in src and "r.height < 4" in src
+    assert "r.left < -5000" in src
+    assert "r.top < -10000" in src
 
 
 def test_trap_link_filter_blocks_known_trap_patterns():

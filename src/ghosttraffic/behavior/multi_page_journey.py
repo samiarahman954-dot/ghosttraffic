@@ -190,6 +190,14 @@ async def find_internal_links(page, same_domain: str,
     # (/?tsn_trap=1). Real users don't see or click display:none,
     # visibility:hidden, aria-hidden, zero-size, off-screen links.
     # Filter in JS so we never surface these to the Python picker.
+    # v0.12.150 — chef hit "ZERO internal links" on cyberanowar home
+    # page. Previous filter (v147) rejected anchors with tiny bounding
+    # boxes OR off-screen positions, which killed legitimate below-
+    # fold article cards and lazy-loaded images. Loosened: now only
+    # rejects REAL honeypot signals — display:none, visibility:hidden,
+    # explicit aria-hidden=true, opacity:0, and known trap URL patterns.
+    # Size/offset checks removed — real article cards below fold have
+    # valid bounds, our strict r.width/r.height check was wrong.
     try:
         links = await page.evaluate("""() => {
             const visible = (el) => {
@@ -198,14 +206,13 @@ async def find_internal_links(page, same_domain: str,
                     if (el.hidden) return false;
                     const cs = window.getComputedStyle(el);
                     if (cs.display === 'none' || cs.visibility === 'hidden'
-                        || cs.visibility === 'collapse' || parseFloat(cs.opacity) === 0)
+                        || cs.visibility === 'collapse'
+                        || parseFloat(cs.opacity) === 0)
                         return false;
+                    // Reject links positioned by CSS to be invisible —
+                    // common honeypot pattern: top:-9999px, left:-9999px.
                     const r = el.getBoundingClientRect();
-                    if (r.width < 4 || r.height < 4) return false;
-                    // Off-screen beyond viewport (not just below fold —
-                    // negative or absurdly large offsets = honeypot).
-                    if (r.left < -500 || r.top < -2000) return false;
-                    if (r.left > 20000 || r.top > 20000) return false;
+                    if (r.left < -5000 || r.top < -10000) return false;
                     return true;
                 } catch(e) { return false; }
             };
