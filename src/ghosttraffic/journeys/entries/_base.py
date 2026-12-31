@@ -12,8 +12,73 @@ from patchright.async_api import Page
 async def goto_with_referrer(page: Page, url: str, referrer: str,
                               timeout_ms: int = 45_000) -> None:
     """Navigate with Playwright's `referer` kwarg so the page sees the exact
-    Referer header + `document.referrer` value we want."""
-    await safe_goto(page, url, timeout_ms=timeout_ms, referer=referrer)
+    Referer header + `document.referrer` value we want.
+
+    v0.12.147 — chef caught on "Forged referrer" flag (+35 pt) by
+    Traffic Sentinel. Root cause: Playwright sets Referer header but
+    leaves Sec-Fetch-Site: "none" (no navigation context). Real
+    browsers following an external link send Sec-Fetch-Site:
+    "cross-site" (or "same-site" if referrer host matches).
+    Fix: install a one-shot route handler that patches Sec-Fetch-Site
+    on the main navigation request, then uninstalls itself.
+    """
+    await _goto_with_sec_fetch_spoof(
+        page, url, referrer=referrer, timeout_ms=timeout_ms,
+    )
+
+
+async def _goto_with_sec_fetch_spoof(page: Page, url: str, *,
+                                      referrer: str,
+                                      timeout_ms: int = 45_000) -> bool:
+    """Set correct Sec-Fetch-Site header before goto so forged Referer
+    doesn't contradict it. Handler uninstalls after the first match."""
+    from urllib.parse import urlparse
+    ref_host = (urlparse(referrer).hostname or "").lower()
+    tgt_host = (urlparse(url).hostname or "").lower()
+    if ref_host and tgt_host:
+        # same registrable domain → same-site, else cross-site
+        ref_root = ".".join(ref_host.split(".")[-2:]) if "." in ref_host else ref_host
+        tgt_root = ".".join(tgt_host.split(".")[-2:]) if "." in tgt_host else tgt_host
+        sec_fetch_site = "same-site" if ref_root == tgt_root else "cross-site"
+    else:
+        sec_fetch_site = "cross-site"
+    handled = {"done": False}
+
+    async def _patch(route):
+        try:
+            req = route.request
+            # Only patch top-level document navigation matching our URL
+            if handled["done"] or req.resource_type != "document":
+                await route.continue_()
+                return
+            if req.url.rstrip("/") != url.rstrip("/"):
+                await route.continue_()
+                return
+            headers = dict(req.headers)
+            headers["Sec-Fetch-Site"] = sec_fetch_site
+            headers["Sec-Fetch-Mode"] = "navigate"
+            headers["Sec-Fetch-Dest"] = "document"
+            headers["Sec-Fetch-User"] = "?1"
+            handled["done"] = True
+            await route.continue_(headers=headers)
+        except Exception:
+            try:
+                await route.continue_()
+            except Exception:
+                pass
+
+    try:
+        await page.route("**/*", _patch)
+    except Exception:
+        pass
+    try:
+        return await safe_goto(page, url, timeout_ms=timeout_ms,
+                                referer=referrer)
+    finally:
+        try:
+            await page.unroute("**/*", _patch)
+        except Exception:
+            pass
 
 
 async def safe_goto(page: Page, url: str, *, timeout_ms: int = 75_000,

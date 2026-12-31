@@ -185,10 +185,37 @@ async def find_internal_links(page, same_domain: str,
     v0.12.146: added visibility logging + lazy-link fallback.
     """
     exclude_hrefs = exclude_hrefs or set()
+    # v0.12.147 — chef caught by Traffic Sentinel trap (+90 pt) when
+    # multi-page journey clicked an invisible honeypot link
+    # (/?tsn_trap=1). Real users don't see or click display:none,
+    # visibility:hidden, aria-hidden, zero-size, off-screen links.
+    # Filter in JS so we never surface these to the Python picker.
     try:
         links = await page.evaluate("""() => {
+            const visible = (el) => {
+                try {
+                    if (el.getAttribute('aria-hidden') === 'true') return false;
+                    if (el.hidden) return false;
+                    const cs = window.getComputedStyle(el);
+                    if (cs.display === 'none' || cs.visibility === 'hidden'
+                        || cs.visibility === 'collapse' || parseFloat(cs.opacity) === 0)
+                        return false;
+                    const r = el.getBoundingClientRect();
+                    if (r.width < 4 || r.height < 4) return false;
+                    // Off-screen beyond viewport (not just below fold —
+                    // negative or absurdly large offsets = honeypot).
+                    if (r.left < -500 || r.top < -2000) return false;
+                    if (r.left > 20000 || r.top > 20000) return false;
+                    return true;
+                } catch(e) { return false; }
+            };
             const anchors = Array.from(document.querySelectorAll('a[href]'));
-            return anchors.map(a => a.href).filter(h => h && h !== '#');
+            return anchors
+                .filter(visible)
+                .map(a => a.href)
+                .filter(h => h && h !== '#' && !h.includes('tsn_trap')
+                             && !h.includes('honeypot')
+                             && !h.includes('__trap__'));
         }""")
     except Exception as e:
         log.warning("find_internal_links page eval FAILED: %r", e)
