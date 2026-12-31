@@ -12,6 +12,11 @@ def _db(monkeypatch):
     home = tempfile.mkdtemp(prefix="gt_preset_")
     monkeypatch.setenv("GT_HOME", home)
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{home}/test.db")
+    # v0.12.147 — Windows CI runners don't have SMARTPROXY creds in
+    # env, so preset test refused to generate profiles. Set dummy
+    # creds so the "apply preset" path runs end-to-end.
+    monkeypatch.setenv("SMARTPROXY_USERNAME", "test-user")
+    monkeypatch.setenv("SMARTPROXY_PASSWORD", "test-pass")
     from sqlalchemy import create_engine
     from sqlalchemy.orm import sessionmaker
     from ghosttraffic.db.models import Base

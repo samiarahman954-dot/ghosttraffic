@@ -21,13 +21,13 @@ import re
 def _multi_page_src():
     p = (pathlib.Path(__file__).parent.parent / "src" / "ghosttraffic"
          / "behavior" / "multi_page_journey.py")
-    return p.read_text()
+    return p.read_text(encoding="utf-8")
 
 
 def _base_src():
     p = (pathlib.Path(__file__).parent.parent / "src" / "ghosttraffic"
          / "journeys" / "entries" / "_base.py")
-    return p.read_text()
+    return p.read_text(encoding="utf-8")
 
 
 def test_trap_link_filter_blocks_display_none():
