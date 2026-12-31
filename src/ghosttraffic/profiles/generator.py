@@ -40,6 +40,57 @@ from ghosttraffic.profiles.datasets.user_agents import (
 from ghosttraffic.profiles.schema import ProfileBlueprint
 
 
+# v0.12.148 — Adsterra TOP MAINSTREAM GEOs weekly list (Dec 28-Jan 3)
+# ties each country to the device Adsterra's advertiser demand expects.
+# When a profile's country is one of these, the device mix follows the
+# Adsterra preference INSTEAD of the global defaults. Countries not
+# listed here use the global mobile_browsers / desktop_browsers mix.
+#
+# Each inner dict: {device_family: weight}. Families:
+#   mac_safari     → macOS desktop, Safari
+#   android_chrome → Android mobile, Chrome
+#   ios_safari     → iOS mobile, Safari
+#   win_chrome     → Windows 10/11, Chrome
+#   win_edge       → Windows 10/11, Edge
+ADSTERRA_COUNTRY_DEVICE_MIX: dict[str, dict[str, float]] = {
+    # US: TOP = android, ios, mac (NOT windows per Adsterra)
+    "US": {"ios_safari": 0.40, "android_chrome": 0.35, "mac_safari": 0.25},
+    # CA: TOP = mac
+    "CA": {"mac_safari": 0.70, "ios_safari": 0.20, "android_chrome": 0.10},
+    # AU: TOP = mac
+    "AU": {"mac_safari": 0.70, "ios_safari": 0.20, "android_chrome": 0.10},
+    # BG, DJ, CH, FI, NO: TOP = android
+    "BG": {"android_chrome": 0.90, "ios_safari": 0.10},
+    "DJ": {"android_chrome": 0.95, "ios_safari": 0.05},
+    "CH": {"android_chrome": 0.90, "ios_safari": 0.10},
+    "FI": {"android_chrome": 0.90, "ios_safari": 0.10},
+    "NO": {"android_chrome": 0.90, "ios_safari": 0.10},
+    # SE: TOP = mac
+    "SE": {"mac_safari": 0.70, "android_chrome": 0.20, "ios_safari": 0.10},
+    # JP: TOP = windows
+    "JP": {"win_chrome": 0.70, "win_edge": 0.10,
+           "android_chrome": 0.15, "ios_safari": 0.05},
+    # PK: TOP = ios
+    "PK": {"ios_safari": 0.70, "android_chrome": 0.30},
+    # PH: TOP = android, ios
+    "PH": {"android_chrome": 0.50, "ios_safari": 0.50},
+    # SA: TOP = ios
+    "SA": {"ios_safari": 0.70, "android_chrome": 0.30},
+}
+
+
+def _pick_weighted_dict(d: dict[str, float], rng: random.Random) -> str:
+    """Pick a key from a weight dict, same as _pick_weighted but standalone."""
+    total = sum(d.values()) or 1.0
+    r = rng.random() * total
+    cum = 0.0
+    for k, w in d.items():
+        cum += w
+        if r <= cum:
+            return k
+    return next(iter(d))
+
+
 class ProfileGenerator:
     def __init__(self, seed: int | None = None) -> None:
         self._rng = random.Random(seed)
@@ -50,17 +101,42 @@ class ProfileGenerator:
         return [self.generate_one() for _ in range(n)]
 
     def generate_one(self) -> ProfileBlueprint:
+        # v0.12.148 — Country-first picking so Adsterra's per-geo device
+        # preference can drive the browser choice. For countries on
+        # Adsterra's TOP MAINSTREAM list, the device is picked from the
+        # country's own mix; everything else falls back to global mix.
+        country = self._pick_weighted(self._cfg.geo_distribution)
+        adsterra_mix = ADSTERRA_COUNTRY_DEVICE_MIX.get(country)
+        if adsterra_mix:
+            family = _pick_weighted_dict(adsterra_mix, self._rng)
+            if family == "ios_safari":
+                return self._build_mobile(force_family="safari_ios",
+                                          force_country=country)
+            if family == "android_chrome":
+                return self._build_mobile(force_family="chrome_android",
+                                          force_country=country)
+            if family == "mac_safari":
+                return self._build_desktop(force_family="safari",
+                                            force_country=country)
+            if family == "win_chrome":
+                return self._build_desktop(force_family="chrome",
+                                            force_country=country)
+            if family == "win_edge":
+                return self._build_desktop(force_family="edge",
+                                            force_country=country)
+        # Fallback: global mix (for countries not on Adsterra TOP list)
         device_type = self._pick_weighted({
             "mobile": self._cfg.mobile_share,
             "desktop": self._cfg.desktop_share,
             "tablet": self._cfg.tablet_share,
         })
         if device_type == "mobile":
-            return self._build_mobile()
-        return self._build_desktop()
+            return self._build_mobile(force_country=country)
+        return self._build_desktop(force_country=country)
 
-    def _build_mobile(self) -> ProfileBlueprint:
-        family = self._pick_weighted(self._cfg.mobile_browsers)
+    def _build_mobile(self, *, force_family: str | None = None,
+                      force_country: str | None = None) -> ProfileBlueprint:
+        family = force_family or self._pick_weighted(self._cfg.mobile_browsers)
         if family == "safari_ios":
             device = self._pick([d for d in MOBILE_DEVICES if d.os_family == "ios"])
         elif family == "samsung_internet":
@@ -96,10 +172,12 @@ class ProfileGenerator:
             ua = build_chrome_android_ua(os_version, _ua_id, chrome_ver)
             browser, browser_ver = "chrome_android", chrome_ver
 
-        return self._assemble(device, "mobile", os_version, browser, browser_ver, ua)
+        return self._assemble(device, "mobile", os_version, browser,
+                              browser_ver, ua, force_country=force_country)
 
-    def _build_desktop(self) -> ProfileBlueprint:
-        family = self._pick_weighted(self._cfg.desktop_browsers)
+    def _build_desktop(self, *, force_family: str | None = None,
+                       force_country: str | None = None) -> ProfileBlueprint:
+        family = force_family or self._pick_weighted(self._cfg.desktop_browsers)
         if family == "safari":
             device = self._pick([d for d in DESKTOP_DEVICES if d.os_family == "macos"])
         else:
@@ -124,11 +202,13 @@ class ProfileGenerator:
             ua = build_safari_mac_ua(os_version, safari_ver, webkit_ver)
             browser, browser_ver = "safari", safari_ver
 
-        return self._assemble(device, "desktop", os_version, browser, browser_ver, ua)
+        return self._assemble(device, "desktop", os_version, browser,
+                              browser_ver, ua, force_country=force_country)
 
     def _assemble(self, device_obj, device_type, os_version,
-                  browser, browser_ver, user_agent) -> ProfileBlueprint:
-        country = self._pick_weighted(self._cfg.geo_distribution)
+                  browser, browser_ver, user_agent,
+                  *, force_country: str | None = None) -> ProfileBlueprint:
+        country = force_country or self._pick_weighted(self._cfg.geo_distribution)
         country_cities = [c for c in TIER1_CITIES if c.country == country]
         city = self._pick(country_cities) if country_cities else self._pick(TIER1_CITIES)
 

@@ -36,8 +36,23 @@ def test_yaml_safari_ios_majority():
     assert browsers["safari_ios"] >= 0.8
 
 
-def test_actual_distribution_matches_chef_target():
-    """Generate 500 profiles and verify distribution matches 80/10/5/5."""
+def test_actual_distribution_matches_adsterra_target():
+    """v0.12.148 — Adsterra country-first picker drives device mix.
+
+    Chef's original 80% iOS target was pre-Adsterra-optimization. Now
+    device is tied to country Adsterra demand:
+      US (30%) → 40% iOS, 35% Android, 25% Mac
+      CA (10%) → 70% Mac, 20% iOS, 10% Android
+      AU (8%)  → 70% Mac, 20% iOS, 10% Android
+      BG/DJ/CH/FI/NO (31% combined) → 90% Android
+      SE (5%)  → 70% Mac
+      JP (4%)  → 70% Windows
+      PK/SA (3%) → 70% iOS
+      PH (1%) → 50/50 Android/iOS
+      GB (8%) → global mix (80% iOS)
+
+    Expected: iOS ~25-35%, Android+Samsung ~35-50%, Desktop ~20-35%.
+    """
     from ghosttraffic.profiles.generator import ProfileGenerator
     gen = ProfileGenerator(seed=42)
 
@@ -53,12 +68,11 @@ def test_actual_distribution_matches_chef_target():
         else:
             desktop += 1
 
-    # Allow +/- 5 percentage points tolerance
     ios_pct = ios / total
-    android_pct = android / total  # includes Samsung
+    android_pct = android / total
     desktop_pct = desktop / total
 
-    assert 0.74 <= ios_pct <= 0.85, f"iOS {ios_pct:.2f} out of target 0.80 band"
-    # Android includes Samsung on Android, so expect 0.10 + 0.05 = 0.15
-    assert 0.11 <= android_pct <= 0.20, f"Android {android_pct:.2f} out of 0.10-0.20 band"
-    assert 0.02 <= desktop_pct <= 0.10, f"Desktop {desktop_pct:.2f} out of target 0.05 band"
+    # Adsterra-optimized distribution (not chef's old 80/10/5 target):
+    assert 0.20 <= ios_pct <= 0.40, f"iOS {ios_pct:.2f} out of 0.20-0.40 band"
+    assert 0.30 <= android_pct <= 0.55, f"Android {android_pct:.2f} out of 0.30-0.55 band"
+    assert 0.15 <= desktop_pct <= 0.40, f"Desktop {desktop_pct:.2f} out of 0.15-0.40 band"

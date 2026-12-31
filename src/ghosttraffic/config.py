@@ -13,14 +13,24 @@ from pydantic import BaseModel, Field
 # config/default.yaml. Override by shipping one next to the package or at
 # the path named by $GT_CONFIG_PATH.
 DEFAULT_GEO_WEIGHTS: dict[str, float] = {
-    # Tier-1 anglophone (high Adsterra CPM)
-    "US": 0.40, "GB": 0.12, "CA": 0.08, "AU": 0.07,
-    # Tier-1 Europe (strong CPM)
-    "DE": 0.10, "CH": 0.06, "FI": 0.05,
-    # Tier-2 Europe (moderate CPM, geo diversity)
-    "BG": 0.07,
-    # Low-volume geo-diversity countries (prevent single-country spam signal)
-    "DJ": 0.05,
+    # v0.12.148 — Adsterra TOP MAINSTREAM GEOs week of Dec 28-Jan 3
+    # (Source: https://t.me/adsterratopgeos). Weights tuned to match
+    # paying-advertiser demand on Adsterra's current rotation.
+    "US": 0.28,  # top: android/ios/mac (NOT windows)
+    "GB": 0.08,  # kept — chef's UK audience already proven (BT, Vodafone)
+    "CA": 0.09,  # mac primary
+    "AU": 0.07,  # mac primary
+    "DE": 0.05,  # kept for chef's existing audience (small weight)
+    "BG": 0.08,  # android
+    "DJ": 0.07,  # android — scarce geo, premium bid
+    "CH": 0.06,  # android
+    "FI": 0.05,  # android
+    "NO": 0.05,  # android (new — Adsterra top this week)
+    "SE": 0.05,  # mac (new — Adsterra top this week)
+    "JP": 0.04,  # windows (new — Adsterra top this week)
+    "PK": 0.01,  # ios (new — Adsterra top this week)
+    "PH": 0.01,  # android/ios (new)
+    "SA": 0.01,  # ios (new)
 }
 DEFAULT_MOBILE_BROWSERS: dict[str, float] = {
     # v0.12.121 — chef target (of 100 total profiles):

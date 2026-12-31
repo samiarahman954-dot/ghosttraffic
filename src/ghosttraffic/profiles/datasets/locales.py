@@ -87,6 +87,50 @@ TIER1_CITIES: tuple[CityEntry, ...] = (
               ("Telstra", "Optus", "TPG")),
     CityEntry("AU", "Adelaide", "Australia/Adelaide", -34.9285, 138.6007,
               ("Telstra", "Optus", "TPG")),
+    # v0.12.148 — Adsterra TOP MAINSTREAM GEOs (Dec 28-Jan 3 week)
+    # Norway
+    CityEntry("NO", "Oslo", "Europe/Oslo", 59.9139, 10.7522,
+              ("Telenor", "Telia", "Altibox", "GlobalConnect")),
+    CityEntry("NO", "Bergen", "Europe/Oslo", 60.3913, 5.3221,
+              ("Telenor", "Telia", "Altibox")),
+    CityEntry("NO", "Stavanger", "Europe/Oslo", 58.9700, 5.7331,
+              ("Telenor", "Altibox", "Telia")),
+    # Sweden
+    CityEntry("SE", "Stockholm", "Europe/Stockholm", 59.3293, 18.0686,
+              ("Telia", "Tele2", "Bahnhof", "Com Hem")),
+    CityEntry("SE", "Gothenburg", "Europe/Stockholm", 57.7089, 11.9746,
+              ("Telia", "Tele2", "Bahnhof")),
+    CityEntry("SE", "Malmo", "Europe/Stockholm", 55.6050, 13.0038,
+              ("Telia", "Tele2", "Bahnhof")),
+    # Japan
+    CityEntry("JP", "Tokyo", "Asia/Tokyo", 35.6762, 139.6503,
+              ("NTT", "KDDI", "SoftBank", "Rakuten Mobile")),
+    CityEntry("JP", "Osaka", "Asia/Tokyo", 34.6937, 135.5023,
+              ("NTT", "KDDI", "SoftBank")),
+    CityEntry("JP", "Yokohama", "Asia/Tokyo", 35.4437, 139.6380,
+              ("NTT", "KDDI", "SoftBank")),
+    # Pakistan
+    CityEntry("PK", "Karachi", "Asia/Karachi", 24.8607, 67.0011,
+              ("Jazz", "Zong", "Telenor Pakistan", "Ufone", "PTCL")),
+    CityEntry("PK", "Lahore", "Asia/Karachi", 31.5204, 74.3587,
+              ("Jazz", "Zong", "Telenor Pakistan", "PTCL")),
+    CityEntry("PK", "Islamabad", "Asia/Karachi", 33.6844, 73.0479,
+              ("PTCL", "Jazz", "Zong", "Telenor Pakistan")),
+    # Philippines
+    CityEntry("PH", "Manila", "Asia/Manila", 14.5995, 120.9842,
+              ("PLDT", "Globe Telecom", "Smart Communications",
+               "Converge ICT")),
+    CityEntry("PH", "Cebu", "Asia/Manila", 10.3157, 123.8854,
+              ("PLDT", "Globe Telecom", "Smart Communications")),
+    CityEntry("PH", "Davao", "Asia/Manila", 7.1907, 125.4553,
+              ("PLDT", "Globe Telecom", "Smart Communications")),
+    # Saudi Arabia
+    CityEntry("SA", "Riyadh", "Asia/Riyadh", 24.7136, 46.6753,
+              ("STC", "Mobily", "Zain KSA")),
+    CityEntry("SA", "Jeddah", "Asia/Riyadh", 21.4858, 39.1925,
+              ("STC", "Mobily", "Zain KSA")),
+    CityEntry("SA", "Dammam", "Asia/Riyadh", 26.4207, 50.0888,
+              ("STC", "Mobily", "Zain KSA")),
 )
 
 
@@ -125,6 +169,13 @@ LANGUAGE_STACKS: dict[str, list[list[str]]] = {
            ["nn-NO", "nb", "no", "en"]],
     "JP": [["ja-JP", "ja", "en"], ["ja-JP", "ja"],
            ["ja-JP", "en-US", "ja", "en"]],
+    # v0.12.148 — Adsterra TOP MAINSTREAM geos
+    "PK": [["ur-PK", "ur", "en"], ["ur-PK", "ur"],
+           ["en-PK", "en", "ur"]],
+    "PH": [["en-PH", "en", "fil"], ["fil-PH", "fil", "en"],
+           ["en-PH", "en"]],
+    "SA": [["ar-SA", "ar", "en"], ["ar-SA", "ar"],
+           ["ar-SA", "en-US", "ar", "en"]],
     "SG": [["en-SG", "en"], ["zh-SG", "en", "zh"],
            ["en-SG", "ms", "ta", "en"]],
     "NZ": [["en-NZ", "en"], ["en-NZ", "en-GB", "en"]],

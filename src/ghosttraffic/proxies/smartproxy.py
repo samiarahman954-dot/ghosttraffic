@@ -39,7 +39,7 @@ _REGION_FOR_COUNTRY = {
     # Asia-Pacific → as.smartproxy.net
     "JP": "as", "KR": "as", "SG": "as", "HK": "as", "TW": "as",
     "CN": "as", "IN": "as", "ID": "as", "TH": "as", "VN": "as",
-    "MY": "as", "PH": "as",
+    "MY": "as", "PH": "as", "PK": "as",  # v0.12.148 + PK (Adsterra top)
     # Oceania → closest to US pool
     "AU": "us", "NZ": "us",
 }
@@ -63,6 +63,8 @@ SMARTPROXY_COUNTRIES = frozenset({
     "NO", "DK", "FI", "BE", "CH", "AT", "IE", "PT", "CZ", "JP",
     "KR", "SG", "HK", "TW", "BR", "MX", "ZA", "AE", "TR", "IN",
     "BG", "DJ",  # v0.12.116
+    # v0.12.148 — Adsterra TOP MAINSTREAM GEOs (Dec 28-Jan 3 week)
+    "PK", "PH", "SA",
 })
 
 
