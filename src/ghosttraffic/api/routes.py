@@ -86,7 +86,7 @@ _pool_task: asyncio.Task | None = None
 
 @router.get("/health")
 def health() -> dict:
-    return {"ok": True, "version": "0.12.156"}
+    return {"ok": True, "version": "0.12.157"}
 
 
 class ProfileGenRequest(BaseModel):
@@ -129,6 +129,43 @@ def profiles_housekeep() -> dict:
         promoted = v.promote_graduates()
         retired = v.retire_exhausted()
     return {"promoted": promoted, "retired": retired}
+
+
+# v0.12.157 — bulk profile delete. Chef requested select-all +
+# individual delete so he can wipe non-Tier-1 profiles (BG, FI,
+# JP, PK, PH, SA) left over from pre-v155 generators without
+# having to delete the whole .ghosttraffic DB file.
+class ProfileDeleteIn(BaseModel):
+    ids: list[str] = []
+    delete_all: bool = False
+
+
+@router.post("/profiles/delete")
+@_safe
+def profiles_delete(body: ProfileDeleteIn) -> dict:
+    from sqlalchemy import delete as sql_delete
+    import uuid as _uuid
+    deleted = 0
+    with db_session() as s:
+        if body.delete_all:
+            # Wipe every profile — fresh start
+            result = s.execute(sql_delete(Profile))
+            deleted = result.rowcount or 0
+        elif body.ids:
+            # Delete specific profiles by id
+            valid_uuids = []
+            for sid in body.ids:
+                try:
+                    valid_uuids.append(_uuid.UUID(sid))
+                except (ValueError, TypeError):
+                    continue
+            if valid_uuids:
+                result = s.execute(
+                    sql_delete(Profile).where(Profile.id.in_(valid_uuids))
+                )
+                deleted = result.rowcount or 0
+        s.commit()
+    return {"deleted": deleted}
 
 
 class CampaignIn(BaseModel):
@@ -603,7 +640,7 @@ def debug_system() -> dict:
                          "DATABASE_URL", "REDIS_URL",
                          "PLAYWRIGHT_BROWSERS_PATH"}]
     return {
-        "version": "0.12.156",
+        "version": "0.12.157",
         "python": sys.version.split()[0],
         "platform": platform.platform(),
         "user": getpass.getuser(),
@@ -772,7 +809,7 @@ def stealth_status() -> dict:
     else:
         verdict = f"incomplete — {req_total - req_active} required layers inactive"
     return {
-        "version": "0.12.156",
+        "version": "0.12.157",
         "layers": all_layers,
         "required_active": req_active,
         "required_total": req_total,

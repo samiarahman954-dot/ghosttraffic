@@ -56,6 +56,14 @@ export const api = {
     j<any>('/profiles/generate', { method: 'POST',
       body: JSON.stringify({ count }) }),
   profilesHousekeep: () => j<any>('/profiles/housekeep', { method: 'POST' }),
+  // v0.12.157 — bulk delete: pass {ids: [...]} for selected OR
+  // {delete_all: true} to wipe everything.
+  profilesDelete: (body: { ids?: string[]; delete_all?: boolean }) =>
+    j<any>('/profiles/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
   campaigns: () => j<any>('/campaigns'),
   campaignCreate: (body: any) =>
     j<any>('/campaigns', { method: 'POST', body: JSON.stringify(body) }),

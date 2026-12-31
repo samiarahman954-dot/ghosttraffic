@@ -18,6 +18,10 @@ const TIP = {
   country_col: 'Geo country of the profile. Proxy router picks IPs ONLY from this country for this profile.',
   sessions_col: 'Lifetime session count. Profiles retire after ~400 sessions to avoid over-use flags.',
   health_col: '0.0-1.0 score. Drops when sessions fail or Adsterra flags IVT. Below 0.3 the profile is auto-retired.',
+  select: 'Tick to mark this profile for bulk delete.',
+  select_all: 'Tick to select every profile on this page (for delete).',
+  delete_selected: 'Delete the ticked profiles. CANNOT be undone — session history for those profiles is preserved.',
+  delete_all: 'Wipe EVERY profile. Fresh start — use when migrating to a new country mix or stealth version. CANNOT be undone.',
 };
 
 export function Profiles() {
@@ -25,11 +29,12 @@ export function Profiles() {
   const [data, setData] = useState<any>({ items: [], counts: {} });
   const [count, setCount] = useState(100);
   const [busy, setBusy] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
 
   async function refresh() {
     const r = await runAction(push, 'Load profiles',
                                () => api.profilesList(), { silent: true });
-    if (r) setData(r);
+    if (r) { setData(r); setSelected(new Set()); }
   }
   useEffect(() => { refresh(); }, []);
 
@@ -50,8 +55,47 @@ export function Profiles() {
     } finally { setBusy(false); }
   }
 
+  function toggleOne(id: string) {
+    const next = new Set(selected);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    setSelected(next);
+  }
+
+  function toggleAll() {
+    if (selected.size === (data.items || []).length) {
+      setSelected(new Set());
+    } else {
+      setSelected(new Set((data.items || []).map((p: any) => p.id)));
+    }
+  }
+
+  async function doDeleteSelected() {
+    if (selected.size === 0) return;
+    if (!confirm(`Delete ${selected.size} selected profile(s)? Cannot be undone.`)) return;
+    setBusy(true);
+    try {
+      const r = await runAction(push, `Delete ${selected.size} profiles`,
+        () => api.profilesDelete({ ids: Array.from(selected) }));
+      if (r) { push('ok', `Deleted ${r.deleted ?? 0} profiles`); refresh(); }
+    } finally { setBusy(false); }
+  }
+
+  async function doDeleteAll() {
+    const total = (data.items || []).length;
+    if (!confirm(`DELETE ALL ${total} profiles? This wipes your entire vault. Cannot be undone.`)) return;
+    if (!confirm(`Really delete ALL profiles? Last chance to cancel.`)) return;
+    setBusy(true);
+    try {
+      const r = await runAction(push, 'Delete ALL profiles',
+        () => api.profilesDelete({ delete_all: true }));
+      if (r) { push('ok', `Deleted ${r.deleted ?? 0} profiles`); refresh(); }
+    } finally { setBusy(false); }
+  }
+
   const counts = data.counts || {};
   const total = (counts.nursery||0) + (counts.active||0) + (counts.retired||0);
+  const allSelected = (data.items || []).length > 0
+                      && selected.size === (data.items || []).length;
 
   return (
     <div className="space-y-6">
@@ -60,7 +104,7 @@ export function Profiles() {
         <span className="text-xs text-slate-500 ml-3">hover anything for help</span>
       </h1>
 
-      <div className="panel flex items-center gap-4">
+      <div className="panel flex items-center gap-4 flex-wrap">
         <div className="flex gap-6 text-sm">
           <span title={TIP.total}>total: <b>{total}</b></span>
           <span title={TIP.nursery}>nursery: <b className="text-amber-400">{counts.nursery ?? 0}</b></span>
@@ -79,6 +123,28 @@ export function Profiles() {
         </button>
       </div>
 
+      {(data.items || []).length > 0 && (
+        <div className="panel flex items-center gap-4 flex-wrap">
+          <span className="text-sm text-slate-400">
+            {selected.size > 0
+              ? `${selected.size} selected`
+              : 'Select profiles to delete'}
+          </span>
+          <button className="btn-ghost"
+                  onClick={doDeleteSelected}
+                  disabled={busy || selected.size === 0}
+                  title={TIP.delete_selected}>
+            Delete Selected ({selected.size})
+          </button>
+          <button className="btn-ghost text-red-400 ml-auto"
+                  onClick={doDeleteAll}
+                  disabled={busy}
+                  title={TIP.delete_all}>
+            Delete ALL Profiles
+          </button>
+        </div>
+      )}
+
       <div className="panel">
         {(data.items || []).length === 0
           ? <div className="text-slate-500 text-sm">
@@ -88,6 +154,11 @@ export function Profiles() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-slate-400">
+                  <th title={TIP.select_all}>
+                    <input type="checkbox"
+                           checked={allSelected}
+                           onChange={toggleAll} />
+                  </th>
                   <th title={TIP.label_col}>label</th>
                   <th title={TIP.state_col}>state</th>
                   <th title={TIP.device_col}>device</th>
@@ -101,7 +172,12 @@ export function Profiles() {
               <tbody>
                 {data.items.map((p: any) => (
                   <tr key={p.id} className="border-t border-border">
-                    <td className="py-2">{p.label}</td>
+                    <td className="py-2" title={TIP.select}>
+                      <input type="checkbox"
+                             checked={selected.has(p.id)}
+                             onChange={() => toggleOne(p.id)} />
+                    </td>
+                    <td>{p.label}</td>
                     <td>{p.state}</td>
                     <td>{p.device || p.device_type}</td>
                     <td>{p.os}</td>
