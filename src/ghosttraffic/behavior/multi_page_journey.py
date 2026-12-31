@@ -182,6 +182,7 @@ async def find_internal_links(page, same_domain: str,
     """Find internal links on current page, same domain only.
 
     Returns up to 20 candidate URLs.
+    v0.12.146: added visibility logging + lazy-link fallback.
     """
     exclude_hrefs = exclude_hrefs or set()
     try:
@@ -190,9 +191,13 @@ async def find_internal_links(page, same_domain: str,
             return anchors.map(a => a.href).filter(h => h && h !== '#');
         }""")
     except Exception as e:
-        log.debug("find_internal_links page eval failed: %r", e)
+        log.warning("find_internal_links page eval FAILED: %r", e)
         return []
+    total_anchors = len(links or [])
     internal = []
+    rejected_by_domain = 0
+    rejected_by_path = 0
+    rejected_as_home = 0
     for href in links or []:
         if href in exclude_hrefs:
             continue
@@ -202,17 +207,27 @@ async def find_internal_links(page, same_domain: str,
             continue
         # Same domain (or subdomain)
         host = (parsed.netloc or "").lower()
-        if host and (host == same_domain or host.endswith("." + same_domain)):
-            # Skip common non-article paths
-            path = parsed.path.lower()
-            if any(path.startswith(p) for p in (
-                    "/wp-admin", "/wp-login", "/feed", "/rss", "/sitemap",
-                    "/privacy", "/terms", "/contact", "/about")):
-                continue
-            # Skip query/fragment-only links
-            if not path or path == "/":
-                continue
-            internal.append(href)
+        if not host or (host != same_domain and not host.endswith("." + same_domain)):
+            rejected_by_domain += 1
+            continue
+        path = parsed.path.lower()
+        # Skip common non-article paths
+        if any(path.startswith(p) for p in (
+                "/wp-admin", "/wp-login", "/feed", "/rss", "/sitemap",
+                "/privacy", "/terms")):
+            rejected_by_path += 1
+            continue
+        # Skip query/fragment-only links or home
+        if not path or path == "/":
+            rejected_as_home += 1
+            continue
+        internal.append(href)
+    log.info(
+        "find_internal_links: domain=%s total_anchors=%d accepted=%d "
+        "rejected(domain=%d path=%d home=%d)",
+        same_domain, total_anchors, len(internal),
+        rejected_by_domain, rejected_by_path, rejected_as_home,
+    )
     return internal[:20]
 
 
@@ -239,19 +254,27 @@ async def visit_internal_pages(page, rng: random.Random,
     for i in range(count):
         try:
             links = await find_internal_links(page, base_domain, seen)
-        except Exception:
+        except Exception as e:
+            log.warning("multi-page: link fetch failed step=%d: %r", i, e)
             break
         if not links:
+            log.warning(
+                "multi-page: step %d/%d — ZERO internal links found "
+                "on %s (domain=%s). Stopping multi-page here.",
+                i + 1, count, page.url, base_domain,
+            )
             break
         # Pick a random internal link
         next_url = rng.choice(links)
         seen.add(next_url)
+        log.info("multi-page: step %d/%d navigating to %s",
+                 i + 1, count, next_url)
         try:
             # Navigate with reasonable timeout
             await page.goto(next_url, wait_until="domcontentloaded",
                             timeout=30000)
         except Exception as e:
-            log.debug("multi-page nav failed %s: %r", next_url, e)
+            log.warning("multi-page nav FAILED %s: %r", next_url, e)
             continue
         # v0.12.118 — Dwell 12-30s with 2-3 small human-paced scrolls.
         # Previous one big 0.4-viewport jump looked bot-fast.

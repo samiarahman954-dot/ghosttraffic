@@ -209,8 +209,10 @@ async def on_target(actor: Actor, *, min_seconds: int, max_seconds: int,
     except Exception as e:
         log.debug("ad_viewability skipped: %r", e)
 
-    # v0.12.111 — Multi-page journey. After target page work, visit 1-2
+    # v0.12.111 — Multi-page journey. After target page work, visit 1-5
     # internal pages on same domain. Real sites: 1.8 avg pageviews/session.
+    # v0.12.146 — upgraded to INFO log so chef sees what's happening in
+    # debug panel. Previous `log.debug("skipped: %r")` hid failures.
     try:
         from ghosttraffic.behavior.multi_page_journey import (
             should_visit_internal_page, visit_internal_pages,
@@ -218,14 +220,26 @@ async def on_target(actor: Actor, *, min_seconds: int, max_seconds: int,
         extra_pages = should_visit_internal_page(rng)
         if extra_pages > 0:
             initial_url = actor.page.url
+            log.info(
+                "multi_page_journey: starting, want=%d pages from %s",
+                extra_pages, initial_url,
+            )
             visited = await visit_internal_pages(
                 actor.page, rng, initial_url, count=extra_pages)
-            if visited:
+            if visited > 0:
                 elapsed += visited * 20.0
-                log.debug("multi_page_journey: visited %d internal pages",
-                           visited)
+                log.info(
+                    "multi_page_journey: visited %d/%d extra internal pages",
+                    visited, extra_pages,
+                )
+            else:
+                log.warning(
+                    "multi_page_journey: ZERO pages visited from %s "
+                    "(no internal links found or all navs failed)",
+                    initial_url,
+                )
     except Exception as e:
-        log.debug("multi_page_journey skipped: %r", e)
+        log.warning("multi_page_journey FAILED: %r", e)
 
     # v0.12.134 — chef order: if the popunder click didn't fire during
     # the main loop (short session, trigger_at never reached, error),
