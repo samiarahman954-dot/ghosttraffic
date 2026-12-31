@@ -99,6 +99,8 @@ _RESIDENTIAL_ASNS_BY_COUNTRY = {
     "PK": ["17557", "138620", "24499"],
     # Saudi Arabia — STC, Mobily, Zain
     "SA": ["25019", "35819", "39386"],
+    # v0.12.155 — New Zealand — Spark NZ, Vodafone NZ, 2degrees, Vocus
+    "NZ": ["4648", "9790", "9500", "4771"],
 }
 
 
@@ -109,6 +111,7 @@ SMARTPROXY_COUNTRIES = frozenset({
     "BG", "DJ",  # v0.12.116
     # v0.12.148 — Adsterra TOP MAINSTREAM GEOs (Dec 28-Jan 3 week)
     "PK", "PH", "SA",
+    "NZ",  # v0.12.155 — Adsterra Tier-1 organic traffic
 })
 
 

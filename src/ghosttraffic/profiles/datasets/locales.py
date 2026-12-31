@@ -131,6 +131,13 @@ TIER1_CITIES: tuple[CityEntry, ...] = (
               ("STC", "Mobily", "Zain KSA")),
     CityEntry("SA", "Dammam", "Asia/Riyadh", 26.4207, 50.0888,
               ("STC", "Mobily", "Zain KSA")),
+    # v0.12.155 — New Zealand (Adsterra Tier-1 for organic)
+    CityEntry("NZ", "Auckland", "Pacific/Auckland", -36.8485, 174.7633,
+              ("Spark NZ", "Vodafone NZ", "2degrees")),
+    CityEntry("NZ", "Wellington", "Pacific/Auckland", -41.2865, 174.7762,
+              ("Spark NZ", "Vodafone NZ", "2degrees")),
+    CityEntry("NZ", "Christchurch", "Pacific/Auckland", -43.5321, 172.6362,
+              ("Spark NZ", "Vodafone NZ", "Vocus")),
 )
 
 

@@ -114,4 +114,5 @@ def test_dwell_on_ads_scrolls_each_slot():
     n = asyncio.run(dwell_on_ads(_Actor(p), max_slots=10, per_slot_seconds=0.01))
     assert n == 3
     assert p.scroll_calls == 3
-    assert p.wait_calls == 3
+    # v0.12.154 — 1 initial lazy-load wait + 3 per-slot waits = 4
+    assert p.wait_calls == 4

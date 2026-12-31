@@ -76,6 +76,13 @@ ADSTERRA_COUNTRY_DEVICE_MIX: dict[str, dict[str, float]] = {
     "PH": {"android_chrome": 0.50, "ios_safari": 0.50},
     # SA: TOP = ios
     "SA": {"ios_safari": 0.70, "android_chrome": 0.30},
+    # v0.12.155 — remaining Adsterra Tier-1 countries
+    # GB: iPhone dominant in UK urban markets
+    "GB": {"ios_safari": 0.55, "android_chrome": 0.25, "mac_safari": 0.20},
+    # DE: Android dominant (Samsung popular)
+    "DE": {"android_chrome": 0.50, "ios_safari": 0.30, "win_chrome": 0.20},
+    # NZ: mac dominant (high Apple penetration in Oceania)
+    "NZ": {"mac_safari": 0.50, "ios_safari": 0.30, "android_chrome": 0.20},
 }
 
 

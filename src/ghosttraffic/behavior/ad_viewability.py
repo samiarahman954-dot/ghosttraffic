@@ -142,21 +142,40 @@ async def dwell_on_ads(actor: Any, max_slots: int = 4,
     """Scroll through ad slots on the current page, dwelling on each so
     IntersectionObserver ticks. Returns count of slots visited.
     Unlike linger_on_visible_ads, this one actively SCROLLS to each
-    slot so hidden ads come into view."""
+    slot so hidden ads come into view.
+
+    v0.12.154 — chef reported only 2 impressions per session despite
+    9 ad slots on his blog. Three fixes applied:
+    1. Wait 1.5s after page load before searching DOM (lazy-loaded
+       ads need time to render into DOM).
+    2. Re-query DOM after each scroll — lazy-loaded ads appear as
+       we scroll, so initial snapshot missed slots near page bottom.
+    3. Minimum per-slot dwell raised 2s → 3s (Adsterra SIVT needs
+       1-2s but adblocker detection scripts sample 2.5s; leaving
+       headroom prevents misfire).
+    """
     try:
+        # v154 — wait for lazy-loaded slots to populate DOM
+        await actor.page.wait_for_timeout(1500)
         slots = await actor.page.evaluate(_FIND_JS, _AD_SELECTORS)
     except Exception as e:
-        log.debug("dwell_on_ads: find failed %r", e)
+        log.info("dwell_on_ads: initial find failed %r", e)
         return 0
 
     if not slots:
+        log.info("dwell_on_ads: ZERO ad slots found on initial scan")
         return 0
 
+    log.info("dwell_on_ads: initial scan found %d slots", len(slots))
     visited = 0
+    seen_tops = set()
     for slot in slots[:max_slots]:
         try:
             # Scroll slot into viewport center
             top = int(slot["top"])
+            if top in seen_tops:
+                continue
+            seen_tops.add(top)
             height = int(slot["height"])
             vp = actor.page.viewport_size or {"height": 800}
             target_scroll = max(0, top - (vp["height"] // 2) + (height // 2))
@@ -164,10 +183,43 @@ async def dwell_on_ads(actor: Any, max_slots: int = 4,
                 "(y) => window.scrollTo({top: y, behavior: 'smooth'})",
                 target_scroll,
             )
-            # IntersectionObserver fires >=1s after visibility; give 2s
-            await actor.page.wait_for_timeout(int(per_slot_seconds * 1000))
+            # v154 — raised 2s → 3s to clear adblocker sampling + buffer
+            # for IntersectionObserver firing on slow renders
+            await actor.page.wait_for_timeout(int(per_slot_seconds * 1500))
             visited += 1
-        except Exception:
+        except Exception as e:
+            log.debug("dwell_on_ads: slot visit failed %r", e)
             continue
 
+    # v154 — second pass after full scroll. Lazy-loaded ad slots
+    # (below original fold) may only register in DOM after page
+    # scroll triggered their load.
+    try:
+        slots2 = await actor.page.evaluate(_FIND_JS, _AD_SELECTORS)
+        new_slots = [s for s in slots2 if int(s["top"]) not in seen_tops]
+        if new_slots:
+            log.info("dwell_on_ads: second pass found %d NEW slots",
+                     len(new_slots))
+            for slot in new_slots[:max(0, max_slots - visited)]:
+                try:
+                    top = int(slot["top"])
+                    if top in seen_tops:
+                        continue
+                    seen_tops.add(top)
+                    height = int(slot["height"])
+                    vp = actor.page.viewport_size or {"height": 800}
+                    target = max(0, top - (vp["height"] // 2) + (height // 2))
+                    await actor.page.evaluate(
+                        "(y) => window.scrollTo({top: y, behavior: 'smooth'})",
+                        target,
+                    )
+                    await actor.page.wait_for_timeout(
+                        int(per_slot_seconds * 1500))
+                    visited += 1
+                except Exception:
+                    continue
+    except Exception:
+        pass
+
+    log.info("dwell_on_ads: total slots dwelled = %d", visited)
     return visited

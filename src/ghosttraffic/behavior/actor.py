@@ -128,7 +128,7 @@ class Actor:
                 mb.click_latency_mu_ms, mb.click_latency_sigma_ms))
             await self.page.wait_for_timeout(min(900.0, delay))
             if self.is_mobile:
-                await self.page.touch_screen.tap(self.cursor.x, self.cursor.y)
+                await self.page.touchscreen.tap(self.cursor.x, self.cursor.y)
             else:
                 # press & release with a human-ish gap.
                 # v0.12.136: floor bumped from 50 to 80 ms after chef
@@ -243,8 +243,13 @@ class Actor:
         magnitude = min(abs(px), vp["height"] * 0.75)
         start_y = vp["height"] * (0.70 if direction < 0 else 0.30)
         end_y = start_y + direction * magnitude
+        # v0.12.154 — was `touch_screen` (underscore) which is NOT a
+        # Playwright attribute. Silent AttributeError caught by broad
+        # except → touch events NEVER dispatched for mobile profiles.
+        # Chef's TS data showed `touch: 0` on iPhone profile — this
+        # was why. Correct attribute: `touchscreen` (no underscore).
         try:
-            await self.page.touch_screen.tap(start_x, start_y)  # warm up focus
+            await self.page.touchscreen.tap(start_x, start_y)  # warm up focus
         except Exception:
             pass
         # v0.12.68 — real PointerEvent gesture series alongside the

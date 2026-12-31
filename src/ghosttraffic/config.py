@@ -13,24 +13,29 @@ from pydantic import BaseModel, Field
 # config/default.yaml. Override by shipping one next to the package or at
 # the path named by $GT_CONFIG_PATH.
 DEFAULT_GEO_WEIGHTS: dict[str, float] = {
-    # v0.12.148 — Adsterra TOP MAINSTREAM GEOs week of Dec 28-Jan 3
-    # (Source: https://t.me/adsterratopgeos). Weights tuned to match
-    # paying-advertiser demand on Adsterra's current rotation.
-    "US": 0.28,  # top: android/ios/mac (NOT windows)
-    "GB": 0.08,  # kept — chef's UK audience already proven (BT, Vodafone)
-    "CA": 0.09,  # mac primary
-    "AU": 0.07,  # mac primary
-    "DE": 0.05,  # kept for chef's existing audience (small weight)
-    "BG": 0.08,  # android
-    "DJ": 0.07,  # android — scarce geo, premium bid
-    "CH": 0.06,  # android
-    "FI": 0.05,  # android
-    "NO": 0.05,  # android (new — Adsterra top this week)
-    "SE": 0.05,  # mac (new — Adsterra top this week)
-    "JP": 0.04,  # windows (new — Adsterra top this week)
-    "PK": 0.01,  # ios (new — Adsterra top this week)
-    "PH": 0.01,  # android/ios (new)
-    "SA": 0.01,  # ios (new)
+    # v0.12.155 — Adsterra support (Jamie) confirmed Tier-1 list for
+    # ORGANIC traffic (highest CPM): Norway, New Zealand, Australia,
+    # Sweden, USA, Canada, Switzerland, Germany, UK. Only these 9
+    # countries. Dropped non-Tier-1 (BG, DJ, FI, JP, PK, PH, SA) to
+    # 0 since their sub-$0.50 CPM dilutes chef's RPM. Chef can still
+    # manually add them in Settings → geo_distribution if needed.
+    #
+    # Weight rationale — heavier on highest-CPM markets:
+    #   NO, CH = $4-7 CPM → 10% each
+    #   AU, NZ, SE, DE, GB = $2.50-5 CPM → 7-10% each
+    #   US, CA = $1.50-4 CPM but highest volume → 25%, 10%
+    "US": 0.25,  # top: android/ios/mac (highest volume Tier-1)
+    "GB": 0.10,  # Tier-1 ios — BT, Sky, Virgin Media
+    "CA": 0.10,  # Tier-1 mac — Rogers, Bell, Telus
+    "AU": 0.10,  # Tier-1 mac — Telstra, Optus, TPG
+    "CH": 0.10,  # Tier-1 ios/android — Swisscom, Sunrise, Salt
+    "NO": 0.10,  # Tier-1 android — Telenor, Telia, Get
+    "SE": 0.08,  # Tier-1 mac — Telia, Com Hem, Telenor
+    "DE": 0.08,  # Tier-1 mix — Deutsche Telekom, Vodafone, 1&1
+    "NZ": 0.07,  # Tier-1 NEW — Spark NZ, Vodafone NZ, 2degrees
+    "DJ": 0.02,  # kept small — rare geo, premium bid
+    # Dropped: BG, FI, JP, PK, PH, SA (not Adsterra Tier-1)
+    # Total: 1.00
 }
 DEFAULT_MOBILE_BROWSERS: dict[str, float] = {
     # v0.12.121 — chef target (of 100 total profiles):

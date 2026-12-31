@@ -47,18 +47,8 @@ async def on_target(actor: Actor, *, min_seconds: int, max_seconds: int,
     vp = actor.page.viewport_size or {"width": 360, "height": 780}
     elapsed = 0.0
     popunder_clicked = False
-    # v0.12.134 — chef order: popunder click MUST fire on every
-    # session (no probability gate). Timing stays jittered: between
-    # one scroll after the 10s read and 70% of session, so the click
-    # pattern isn't a fixed interval across profiles.
-    # Ensures Monetag/Adsterra popunder triggers, which are
-    # click-gated by design (no click = no popunder = no revenue).
-    # Clamped above the 10s first-read floor so the click always
-    # lands AFTER at least one scroll (never during initial read).
-    popunder_trigger_at = max(
-        18.0,  # at least 2s after the longest first_pause (16s)
-        duration_s * rng.uniform(0.25, 0.70),
-    )
+    # v0.12.154 — popunder_trigger_at moved below (recomputed after
+    # first_pause so impressions have time to fire before popunder).
 
     # v0.12.134 — chef order: minimum 10 seconds on page BEFORE any
     # scroll or click. Humans land → eye adjusts to layout → READ
@@ -80,6 +70,21 @@ async def on_target(actor: Actor, *, min_seconds: int, max_seconds: int,
     await actor.page.wait_for_timeout(first_pause * 1000)
     elapsed += first_pause
 
+    # v0.12.154 — ad impressions fire from IntersectionObserver when
+    # the ad element is visible for >=1s. Monetag/Adsterra server-side
+    # ALSO checks document.visibilityState — hidden tab = impression
+    # not counted. Previously popunder clicked at 18-70% of session,
+    # opened new tab, stole focus → main tab hidden for 50%+ of
+    # session → half the impressions dropped on the floor.
+    #
+    # New order: scroll + read naturally for first half of session,
+    # THEN popunder click so impressions fire with tab visible.
+    # Popunder now shifted to 70-90% of session (was 25-70%).
+    popunder_trigger_at = max(
+        18.0,
+        duration_s * rng.uniform(0.70, 0.90),
+    )
+
     while elapsed < duration_s:
         # v0.12.118 — scroll amount reduced from 35-90% to 20-55% of
         # viewport. Chef watching the browser reported scrolls looked
@@ -92,10 +97,10 @@ async def on_target(actor: Actor, *, min_seconds: int, max_seconds: int,
         await actor.scroll(scroll_amt)
         elapsed += 0.9
 
-        # v0.12.134 — chef order: popunder click fires AFTER at least
-        # one scroll (never during the initial 10s read). Humans read
-        # → scroll a bit → then interact. Clicking before any scroll
-        # looks like auto-bot.
+        # v0.12.154 — popunder click shifted to LATE session (70-90%).
+        # Ads fire impressions during first 70% while tab is still
+        # focused. Chef's Dec 31 TS data: visible_seconds=6 meant
+        # popunder stole focus almost immediately after load.
         if (not popunder_clicked and popunder_trigger_at > 0
                 and elapsed >= popunder_trigger_at):
             try:
