@@ -118,17 +118,29 @@ class BrowserController:
                 import logging as _rv_log
                 _rv_log.getLogger(__name__).debug(
                     "returning_visitor apply failed: %r", _rv_err)
+            # v0.12.152 — ORDER MATTERS. Playwright fires route handlers
+            # in REVERSE registration order, so the LAST registered route
+            # gets first chance. Previously stripper was registered first
+            # and resource_blocker second → resource_blocker fired first,
+            # called continue_() WITHOUT stripping Sec-CH-UA, request went
+            # to network with Chromium's auto-sent sec-ch-ua headers still
+            # present. Chef's Traffic Sentinel caught sec-ch-ua on his
+            # Safari iOS profiles → chrome:true fingerprint → Bot flag.
+            #
+            # Fix: register stripper AFTER resource_blocker so stripper
+            # fires first, strips Sec-CH-UA, then chains to resource_blocker
+            # via continue_(). Resource_blocker then sees stripped headers
+            # and either continues or blocks the resource. Both handlers
+            # run correctly.
+            if self.resource_block_mode and self.resource_block_mode != "off":
+                await resource_blocker.install(
+                    ctx, mode=self.resource_block_mode,
+                )
             # Strip Sec-CH-UA family headers for Safari/iOS/Firefox
             # profiles — Chromium engine auto-sends them even when the
             # UA says otherwise, and sitepulse/any analytics would flag
             # "Chromium brand under Safari UA" as a bot tell.
             await sec_ch_ua_stripper.install(ctx, profile)
-            # Block heavy resources on every request after context setup so
-            # the init script still fires on the main doc.
-            if self.resource_block_mode and self.resource_block_mode != "off":
-                await resource_blocker.install(
-                    ctx, mode=self.resource_block_mode,
-                )
             page: Page = await ctx.new_page()
             # v0.12.95: pre-seed cursor position inside viewport before any
             # navigation. Real users always have a cursor somewhere BEFORE
