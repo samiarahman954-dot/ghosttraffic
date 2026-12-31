@@ -58,6 +58,50 @@ def _host_for_country(country: str) -> str:
         return "as.smartproxy.net"
     return "us.smartproxy.net"  # default + Americas + Oceania
 
+# v0.12.153 — residential ISP ASNs per country. Default pool of
+# clean last-mile carriers. Zero datacenter, zero VPN, zero hosting
+# providers. Used when SMARTPROXY_ASN_WHITELIST env var is empty.
+# Picked per session randomly for natural IP distribution.
+# Sources: BGPView.io top residential ASNs by country (Dec 2026).
+_RESIDENTIAL_ASNS_BY_COUNTRY = {
+    # USA — top 9 residential carriers
+    "US": ["7922", "701", "7018", "21928", "20115", "22773",
+            "209", "5650", "33363"],
+    # UK — top broadband + mobile carriers
+    "GB": ["2856", "5607", "12576", "5089", "6871", "20712"],
+    # Canada — top residential ISPs
+    "CA": ["812", "577", "6327", "852", "5645", "6453"],
+    # Germany — Deutsche Telekom, Vodafone, 1&1, O2, Unitymedia
+    "DE": ["3320", "3209", "8881", "6805", "20825", "31334"],
+    # France — Orange, SFR, Bouygues, Free
+    "FR": ["3215", "15557", "5410", "12322", "8228"],
+    # Netherlands — KPN, Ziggo, Vodafone NL
+    "NL": ["1136", "33915", "1101", "2611"],
+    # Australia — Telstra, Optus, TPG, iiNet
+    "AU": ["1221", "7474", "7545", "4854", "38285"],
+    # Japan — NTT, KDDI, SoftBank, J:COM
+    "JP": ["17676", "2514", "2516", "4713", "9824"],
+    # Switzerland — Swisscom, Sunrise, Salt
+    "CH": ["3303", "6730", "15600"],
+    # Sweden — Telia, Com Hem, Telenor
+    "SE": ["3301", "39651", "2119", "8473"],
+    # Norway — Telenor, Telia, Get
+    "NO": ["2119", "5619", "41164", "25400"],
+    # Finland — DNA, Elisa, Telia
+    "FI": ["16086", "719", "1759"],
+    # Bulgaria — Vivacom, A1, Telenor
+    "BG": ["8866", "13124", "29580", "41313"],
+    # Djibouti — Djibouti Telecom (small pool)
+    "DJ": ["30983"],
+    # Philippines — PLDT, Globe, Converge
+    "PH": ["9299", "4775", "17639", "23944"],
+    # Pakistan — PTCL, Nayatel, Wi-Tribe
+    "PK": ["17557", "138620", "24499"],
+    # Saudi Arabia — STC, Mobily, Zain
+    "SA": ["25019", "35819", "39386"],
+}
+
+
 SMARTPROXY_COUNTRIES = frozenset({
     "US", "GB", "CA", "AU", "DE", "FR", "IT", "ES", "NL", "SE",
     "NO", "DK", "FI", "BE", "CH", "AT", "IE", "PT", "CZ", "JP",
@@ -108,18 +152,23 @@ class SmartProxyProvider(ProxyProvider):
         # ASN selection via asn-XXXXX param in username. Default is
         # "Random" (any ASN from pool) which gave chef datacenter IPs
         # (PacketHub AS147049, GSL AS137409) → Traffic Sentinel flagged
-        # VPN+45. Chef can set SMARTPROXY_ASN_WHITELIST env to a
-        # comma-separated list of ASN numbers (e.g. "7922,701,7018")
-        # and we pick one at random per session. Only real residential
-        # ISP ASNs → zero datacenter leak → Real 0 verdict.
+        # VPN+45. v0.12.153 — use PER-COUNTRY default whitelist of top
+        # residential ISPs if env var not set. Chef can override with
+        # SMARTPROXY_ASN_WHITELIST env for custom lists.
         asn_whitelist = os.environ.get("SMARTPROXY_ASN_WHITELIST", "").strip()
         if asn_whitelist:
+            # Explicit override — chef set a specific list
             asns = [a.strip() for a in asn_whitelist.split(",")
                     if a.strip().isdigit()]
-            if asns:
-                import random
-                chosen_asn = random.choice(asns)
-                parts.append(f"asn-{chosen_asn}")
+        else:
+            # Default: top residential ISPs for this country. Zero
+            # datacenter/VPN/hosting ASNs. If country not in map,
+            # empty list = no asn param (SmartProxy pool default).
+            asns = _RESIDENTIAL_ASNS_BY_COUNTRY.get(country, [])
+        if asns:
+            import random
+            chosen_asn = random.choice(asns)
+            parts.append(f"asn-{chosen_asn}")
         parts.append(f"session-{token}")
         parts.append(f"life-{mins}")
         username = "_".join(parts)

@@ -3,16 +3,25 @@ import os
 
 
 def test_mint_produces_smartproxy_net_format(monkeypatch):
+    """v0.12.153 — username now includes asn-XXXXX by default
+    (residential ISP whitelist). Format still matches .net style."""
     monkeypatch.setenv("SMARTPROXY_USERNAME", "smart-ahpollob")
     monkeypatch.setenv("SMARTPROXY_PASSWORD", "W5creative")
-    from ghosttraffic.proxies.smartproxy import SmartProxyProvider
+    monkeypatch.delenv("SMARTPROXY_ASN_WHITELIST", raising=False)
+    from ghosttraffic.proxies.smartproxy import (
+        SmartProxyProvider, _RESIDENTIAL_ASNS_BY_COUNTRY,
+    )
     p = SmartProxyProvider()
     ep = p.mint("US", session_token="CA65J2ZuGj", ttl_seconds=900)
-    # Dashboard-shown format:
-    #   smart-ahpollob_area-US_session-CA65J2ZuGj_life-15
-    assert ep.username == "smart-ahpollob_area-US_session-CA65J2ZuGj_life-15"
+    # Dashboard-shown format with asn param:
+    #   smart-ahpollob_area-US_asn-XXXXX_session-CA65J2ZuGj_life-15
+    u = ep.username
+    assert u.startswith("smart-ahpollob_area-US_asn-")
+    assert u.endswith("_session-CA65J2ZuGj_life-15")
+    # The chosen ASN must be from our US residential pool
+    chosen = u.split("asn-")[1].split("_")[0]
+    assert chosen in _RESIDENTIAL_ASNS_BY_COUNTRY["US"]
     assert ep.password == "W5creative"
-    # Default host/port should be the .net variant
     assert ep.host == "us.smartproxy.net", ep.host
     assert ep.port == 3120, ep.port
 

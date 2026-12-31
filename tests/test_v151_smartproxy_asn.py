@@ -39,13 +39,20 @@ def test_asn_random_selection_over_many_calls(monkeypatch):
     assert len(seen_asns) >= 2
 
 
-def test_asn_whitelist_empty_means_no_asn_param(monkeypatch):
+def test_asn_whitelist_empty_uses_country_default(monkeypatch):
+    """v0.12.153 — empty env var now falls back to per-country
+    residential ASN whitelist, not SmartProxy pool random."""
     monkeypatch.setenv("SMARTPROXY_USERNAME", "chef-sub")
     monkeypatch.setenv("SMARTPROXY_PASSWORD", "pw")
     monkeypatch.delenv("SMARTPROXY_ASN_WHITELIST", raising=False)
     provider = SmartProxyProvider()
     endpoint = provider.mint("US")
-    assert "asn-" not in endpoint.username
+    # US has default pool — asn- should be present
+    assert "asn-" in endpoint.username
+    chosen = endpoint.username.split("asn-")[1].split("_")[0]
+    # Should be from US residential pool
+    from ghosttraffic.proxies.smartproxy import _RESIDENTIAL_ASNS_BY_COUNTRY
+    assert chosen in _RESIDENTIAL_ASNS_BY_COUNTRY["US"]
 
 
 def test_asn_whitelist_non_numeric_filtered_out(monkeypatch):
