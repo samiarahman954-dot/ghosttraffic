@@ -1,6 +1,6 @@
 {
   "name": "ghosttraffic-ui",
-  "version": "0.12.155",
+  "version": "0.12.156",
   "description": "GhostTraffic desktop controller",
   "main": "main/index.js",
   "author": "chef",

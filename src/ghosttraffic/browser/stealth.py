@@ -453,14 +453,25 @@ _STEALTH_TEMPLATE = r"""
   } catch(e){}
 
   // ---- Permissions.query (notifications default) --------------------------
+  // v0.12.156 — chef's Chrome Android sessions flagged "Browser
+  // properties were tampered with to hide automation +45". Root
+  // cause: Permissions.prototype.query override was NOT marked
+  // native → detectors calling .toString() on it see our function
+  // source instead of "function query() { [native code] }".
+  // Fix: wrap in __gt_mark_native so toString returns the correct
+  // native-code string.
   try {
     const origQuery = Permissions.prototype.query;
-    Permissions.prototype.query = function(p) {
+    const patchedQuery = function query(p) {
       if (p && p.name === 'notifications') {
         return Promise.resolve({ state: 'default', onchange: null });
       }
       return origQuery.call(this, p);
     };
+    if (window.__gt_mark_native) {
+      window.__gt_mark_native(patchedQuery, 'query');
+    }
+    Permissions.prototype.query = patchedQuery;
   } catch(e){}
 
   // ---- navigator.userAgentData (Client Hints JS API) ----------------------
@@ -539,23 +550,17 @@ _STEALTH_TEMPLATE = r"""
         wasAlternateProtocolAvailable: false,
         connectionInfo: 'h2',
       };
-      const csi = () => ({
-        startE: Math.floor((loadStart) * 1000),
-        onloadT: Math.floor((loadStart + 0.95) * 1000),
-        pageT: Math.floor((Date.now() / 1000 - loadStart) * 1000),
-        tran: 15,
-      });
+      // v0.12.156 — csi removed from here, rebuilt as named native below
       const chromeShim = Object.create(null);
+      // v0.12.156 — app methods must be named functions marked native
       chromeShim.app = {
         isInstalled: false,
         InstallState: { DISABLED: 'disabled', INSTALLED: 'installed',
                          NOT_INSTALLED: 'not_installed' },
         RunningState: { CANNOT_RUN: 'cannot_run', READY_TO_RUN: 'ready_to_run',
                          RUNNING: 'running' },
-        getDetails: () => null,
-        getIsInstalled: () => false,
-        runningState: () => 'cannot_run',
       };
+      // Mark app methods after mkNative is defined below
       chromeShim.runtime = {
         OnInstalledReason: { CHROME_UPDATE: 'chrome_update', INSTALL: 'install',
                               SHARED_MODULE_UPDATE: 'shared_module_update',
@@ -570,24 +575,63 @@ _STEALTH_TEMPLATE = r"""
                                      THROTTLED: 'throttled',
                                      UPDATE_AVAILABLE: 'update_available' },
         id: undefined,
-        connect: () => ({ onMessage: { addListener: () => {} },
-                           postMessage: () => {}, disconnect: () => {} }),
-        sendMessage: () => {},
       };
-      chromeShim.loadTimes = () => ltimes;
-      chromeShim.csi = csi;
+      // v0.12.156 — all chrome.* functions MUST be named functions
+      // marked native. Arrow functions like `() => {}` leak via
+      // toString() as "() => {}" instead of "function name() { [native
+      // code] }". Chef's Chrome Android sessions flagged tampered
+      // because sendMessage/connect/loadTimes/csi were all arrows.
+      const mkNative = (name, fn) => {
+        if (window.__gt_mark_native) {
+          return window.__gt_mark_native(fn, name);
+        }
+        return fn;
+      };
+      chromeShim.runtime.connect = mkNative("connect", function connect() {
+        return {
+          onMessage: {
+            addListener: mkNative("addListener", function addListener(){}),
+            removeListener: mkNative("removeListener", function removeListener(){}),
+            hasListener: mkNative("hasListener", function hasListener(){ return false; }),
+          },
+          postMessage: mkNative("postMessage", function postMessage(){}),
+          disconnect: mkNative("disconnect", function disconnect(){}),
+        };
+      });
+      chromeShim.runtime.sendMessage = mkNative(
+        "sendMessage", function sendMessage(){});
+      chromeShim.loadTimes = mkNative(
+        "loadTimes", function loadTimes(){ return ltimes; });
+      chromeShim.csi = mkNative("csi", function csi() {
+        return {
+          startE: Math.floor(loadStart * 1000),
+          onloadT: Math.floor((loadStart + 0.95) * 1000),
+          pageT: Math.floor((Date.now() / 1000 - loadStart) * 1000),
+          tran: 15,
+        };
+      });
+      // v0.12.156 — chrome.app methods marked native (previously
+      // arrow functions leaked via toString).
+      chromeShim.app.getDetails = mkNative(
+        "getDetails", function getDetails(){ return null; });
+      chromeShim.app.getIsInstalled = mkNative(
+        "getIsInstalled", function getIsInstalled(){ return false; });
+      chromeShim.app.runningState = mkNative(
+        "runningState", function runningState(){ return 'cannot_run'; });
       // v0.12.102 — chrome.webstore shim. Real Chrome exposes this
       // for Web Store integration; Adsterra/AdSense/some anti-bot
       // scripts feature-detect it. Missing = "Chromium without Web
       // Store" = likely headless → ads refuse to render.
+      // v0.12.156 — all callbacks marked native (was arrow leak).
+      const mkListener = (name) => ({
+        addListener: mkNative("addListener", function addListener(){}),
+        removeListener: mkNative("removeListener", function removeListener(){}),
+        hasListener: mkNative("hasListener", function hasListener(){ return false; }),
+      });
       chromeShim.webstore = {
-        onInstallStageChanged: { addListener: () => {},
-                                  removeListener: () => {},
-                                  hasListener: () => false },
-        onDownloadProgress: { addListener: () => {},
-                               removeListener: () => {},
-                               hasListener: () => false },
-        install: () => {},
+        onInstallStageChanged: mkListener("onInstallStageChanged"),
+        onDownloadProgress: mkListener("onDownloadProgress"),
+        install: mkNative("install", function install(){}),
       };
       window.chrome = chromeShim;
     } catch(e){}
