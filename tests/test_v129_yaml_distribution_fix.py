@@ -72,7 +72,9 @@ def test_actual_distribution_matches_adsterra_target():
     android_pct = android / total
     desktop_pct = desktop / total
 
-    # Adsterra-optimized distribution (not chef's old 80/10/5 target):
-    assert 0.20 <= ios_pct <= 0.40, f"iOS {ios_pct:.2f} out of 0.20-0.40 band"
-    assert 0.30 <= android_pct <= 0.55, f"Android {android_pct:.2f} out of 0.30-0.55 band"
-    assert 0.15 <= desktop_pct <= 0.40, f"Desktop {desktop_pct:.2f} out of 0.15-0.40 band"
+    # v0.12.178 — Safari removed. iOS entries in the Adsterra mix now
+    # map to Chrome Android, so iOS_pct should be 0 and Android the
+    # dominant mobile share. Desktop stays around its original share.
+    assert ios_pct == 0, f"iOS must be 0 now (Safari retired), got {ios_pct}"
+    assert 0.55 <= android_pct <= 0.85, f"Android {android_pct:.2f} out of band"
+    assert 0.15 <= desktop_pct <= 0.45, f"Desktop {desktop_pct:.2f} out of band"

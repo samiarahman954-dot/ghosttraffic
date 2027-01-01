@@ -116,15 +116,28 @@ class ProfileGenerator:
         adsterra_mix = ADSTERRA_COUNTRY_DEVICE_MIX.get(country)
         if adsterra_mix:
             family = _pick_weighted_dict(adsterra_mix, self._rng)
+            # v0.12.178 — every Safari entry is a Sentinel-guaranteed
+            # Bot 85+: UA claims Safari / WebKit, Chromium serves
+            # Chrome / Blink, engine mismatch +50. Map each Safari
+            # entry to its Chromium equivalent while preserving the
+            # OS signal the mix was expressing.
             if family == "ios_safari":
-                return self._build_mobile(force_family="safari_ios",
-                                          force_country=country)
-            if family == "android_chrome":
+                # No Chromium-iOS option — iOS Safari forces a UA
+                # that can only be truthfully rendered by WebKit.
+                # Fall back to Chrome on Android, which is the
+                # closest mobile-Chromium profile.
                 return self._build_mobile(force_family="chrome_android",
                                           force_country=country)
             if family == "mac_safari":
-                return self._build_desktop(force_family="safari",
-                                            force_country=country)
+                # Chrome on macOS is a real, common combination
+                # (many Mac users run Chrome). UA claims Chrome,
+                # engine IS Chrome → Sentinel engine check passes.
+                return self._build_desktop(force_family="chrome",
+                                            force_country=country,
+                                            force_os="macos")
+            if family == "android_chrome":
+                return self._build_mobile(force_family="chrome_android",
+                                          force_country=country)
             if family == "win_chrome":
                 return self._build_desktop(force_family="chrome",
                                             force_country=country)
@@ -183,9 +196,16 @@ class ProfileGenerator:
                               browser_ver, ua, force_country=force_country)
 
     def _build_desktop(self, *, force_family: str | None = None,
-                       force_country: str | None = None) -> ProfileBlueprint:
+                       force_country: str | None = None,
+                       force_os: str | None = None) -> ProfileBlueprint:
         family = force_family or self._pick_weighted(self._cfg.desktop_browsers)
-        if family == "safari":
+        if force_os:
+            # v0.12.178 — explicit OS pin so Adsterra's country-mix
+            # entry "mac_chrome" gets macOS + Chromium (engine passes
+            # Sentinel; macOS device signal preserved).
+            devs = [d for d in DESKTOP_DEVICES if d.os_family == force_os]
+            device = self._pick(devs) if devs else self._pick(DESKTOP_DEVICES)
+        elif family == "safari":
             device = self._pick([d for d in DESKTOP_DEVICES if d.os_family == "macos"])
         else:
             device = self._pick(DESKTOP_DEVICES)
