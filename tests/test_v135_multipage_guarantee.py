@@ -26,21 +26,23 @@ from collections import Counter
 sys.path.insert(0, "src")
 
 
-def test_extra_pages_always_at_least_1():
-    """1000 trials: no session gets 0 extra pages."""
+def test_extra_pages_always_at_least_2():
+    """v0.12.161: 1000 trials: no session gets <2 extra pages
+    (was ≥1 in v135, raised to ≥2 in v161 per chef request
+    to raise impressions per session)."""
     from ghosttraffic.behavior.multi_page_journey import (
         should_visit_internal_page,
     )
     results = [should_visit_internal_page(random.Random(i))
                for i in range(1000)]
-    zeros = sum(1 for r in results if r == 0)
-    assert zeros == 0, f"got {zeros} sessions with 0 extras"
-    assert min(results) >= 1
-    assert max(results) <= 5
+    below_floor = sum(1 for r in results if r < 2)
+    assert below_floor == 0, f"got {below_floor} sessions with <2 extras"
+    assert min(results) >= 2
+    assert max(results) <= 6
 
 
 def test_extra_pages_distribution_diverse():
-    """Across many sessions, all 5 counts (1-5) appear."""
+    """v0.12.161: counts 2-6 appear. 2 should be most common."""
     from ghosttraffic.behavior.multi_page_journey import (
         should_visit_internal_page,
     )
@@ -51,8 +53,8 @@ def test_extra_pages_distribution_diverse():
         f"only {distinct} page counts seen — pattern too narrow"
     )
     counts = Counter(results)
-    # 1 should be most common (~35%), 5 rare (~5%)
-    assert counts[1] > counts[5], (
+    # 2 should be most common (~35%), 6 rare (~5%)
+    assert counts[2] > counts[6], (
         f"distribution wrong: {dict(counts)}"
     )
 

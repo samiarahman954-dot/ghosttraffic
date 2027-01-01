@@ -4,14 +4,13 @@ import sys
 sys.path.insert(0, "src")
 
 
-def test_smartlink_default_lowered():
-    """smartlink_click_probability default must be <= 0.15 (was 0.60)."""
+def test_smartlink_default_raised_v161():
+    """v0.12.161 SUPERSEDES v114: chef confirmed smartlink clicks are
+    SEPARATE from CTR in Adsterra, so default raised to 0.95."""
     from ghosttraffic.campaigns.schema import Campaign
     import inspect
     src = inspect.getsource(Campaign)
-    assert "smartlink_click_probability: float = 0.10" in src or \
-        "smartlink_click_probability: float = 0.08" in src or \
-        "smartlink_click_probability: float = 0.15" in src
+    assert "smartlink_click_probability: float = 0.95" in src
 
 
 def test_routes_campaign_create_low_default():

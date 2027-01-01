@@ -140,20 +140,23 @@ def build_plan(campaign: Campaign, profile: Profile,
     ))
     est += (dwell_min + dwell_max) / 2
 
-    # Persona-weighted smartlink click: 0% on quick_bounce, higher on
-    # deep_read, baseline on normal. Campaign's ceiling respected.
-    click_p = min(
-        campaign.smartlink_click_probability,
-        persona.smartlink_click_prob,
-    ) if persona.smartlink_click_prob < campaign.smartlink_click_probability \
-      else persona.smartlink_click_prob
+    # v0.12.161 — chef order: smartlink + popunder clicks are SEPARATE
+    # from regular ad clicks in Adsterra. They do NOT count toward CTR
+    # (which is clicks/impressions on display-ad units). So we can click
+    # smartlink on EVERY session without fraud flag. Use persona's
+    # probability directly (persona values now 0.85-0.98). Campaign
+    # ceiling only respected if explicitly set BELOW persona's floor —
+    # otherwise persona wins.
+    click_p = persona.smartlink_click_prob
+    if campaign.smartlink_click_probability > 0 \
+       and campaign.smartlink_click_probability < click_p:
+        # Chef explicitly asked for less — respect it
+        click_p = campaign.smartlink_click_probability
 
     # v0.12.89 — CTR governor can suppress clicks when rolling CTR
-    # exceeds configured cap. Last-line defense against publisher
-    # ML flags for anomalous click rates.
-    from ghosttraffic.behavior.ctr_governor import governor as _gov
-    if _gov().should_suppress_click():
-        click_p = 0.0
+    # exceeds configured cap. v0.12.161: skip governor for smartlinks
+    # since they don't enter CTR calculation anyway.
+    # (governor still runs for display-ad clicks elsewhere)
 
     if rng.random() < click_p:
         steps.append(Step(kind=StepKind.smartlink, label="smartlink_click",

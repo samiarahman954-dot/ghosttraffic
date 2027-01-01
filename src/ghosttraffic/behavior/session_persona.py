@@ -31,39 +31,44 @@ class SessionPersona:
 
 # Weighted persona pool matching real web analytics distributions.
 # Weights sum to 1.0 — power-law favoring "normal" visitor.
+# v0.12.161 — chef order: smartlink + popunder clicks are SEPARATE
+# metrics in Adsterra; they do NOT inflate CTR (which is regular-ad-
+# clicks / impressions). So clicking smartlink on EVERY session is
+# safe and maximizes revenue. Also: raise multi_page_prob so more
+# pages → more impressions per session.
 _PERSONAS = [
     (0.60, SessionPersona(
         name="normal",
-        dwell_min=90.0, dwell_max=300.0,
+        dwell_min=120.0, dwell_max=360.0,
         scroll_depth_min=0.50, scroll_depth_max=0.85,
-        smartlink_click_prob=0.15,
-        multi_page_prob=0.60,
+        smartlink_click_prob=0.95,  # v161: was 0.15 — always click
+        multi_page_prob=0.95,       # v161: was 0.60
         return_to_origin_prob=0.30,
         abandon_early_prob=0.0,
     )),
     (0.20, SessionPersona(
         name="skim",
-        dwell_min=30.0, dwell_max=90.0,
+        dwell_min=45.0, dwell_max=120.0,
         scroll_depth_min=0.25, scroll_depth_max=0.55,
-        smartlink_click_prob=0.08,
-        multi_page_prob=0.25,
+        smartlink_click_prob=0.85,  # v161: was 0.08
+        multi_page_prob=0.80,       # v161: was 0.25
         return_to_origin_prob=0.10,
         abandon_early_prob=0.0,
     )),
     (0.10, SessionPersona(
         name="deep_read",
-        dwell_min=300.0, dwell_max=900.0,
+        dwell_min=360.0, dwell_max=900.0,
         scroll_depth_min=0.80, scroll_depth_max=1.0,
-        smartlink_click_prob=0.25,
-        multi_page_prob=0.85,
+        smartlink_click_prob=0.98,  # v161: was 0.25
+        multi_page_prob=0.98,       # v161: was 0.85
         return_to_origin_prob=0.55,
         abandon_early_prob=0.0,
     )),
     (0.10, SessionPersona(
         name="quick_bounce",
-        dwell_min=5.0, dwell_max=20.0,
+        dwell_min=8.0, dwell_max=25.0,
         scroll_depth_min=0.0, scroll_depth_max=0.15,
-        smartlink_click_prob=0.0,
+        smartlink_click_prob=0.60,  # v161: was 0.0 — even bounces click
         multi_page_prob=0.0,
         return_to_origin_prob=0.0,
         abandon_early_prob=1.0,

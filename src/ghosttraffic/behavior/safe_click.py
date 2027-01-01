@@ -35,22 +35,41 @@ _PROBE_JS = """
   const el = document.elementFromPoint(x, y);
   if (!el) return {safe:false, reason:'no_element'};
   // Walk ancestors: nothing we hit must be interactive or ad-ish.
+  // v0.12.162 — chef order "direct kono ads e click dibe na":
+  // expanded filters to block every ad network's rendering pattern.
   let node = el;
-  for (let i = 0; i < 6 && node; i++) {
+  for (let i = 0; i < 8 && node; i++) {
     const t = (node.tagName || '').toLowerCase();
+    // v162: added 'ins' (AdSense ad container), 'canvas' (video ads)
     if (['a','button','input','select','textarea','form','img',
-         'iframe','video','embed','object','label'].includes(t)) {
+         'iframe','video','embed','object','label','ins','canvas',
+         'picture','source'].includes(t)) {
       return {safe:false, reason:'interactive:'+t};
     }
     const role = (node.getAttribute && node.getAttribute('role')) || '';
-    if (role === 'button' || role === 'link' || role === 'menuitem') {
+    if (role === 'button' || role === 'link' || role === 'menuitem'
+        || role === 'option' || role === 'tab') {
       return {safe:false, reason:'role:'+role};
     }
     const id = ((node.id || '') + ' ' +
                 (node.className && typeof node.className === 'string'
                  ? node.className : '')).toLowerCase();
-    if (/\\b(ad|ads|advert|banner|popup|popunder|sponsor)\\b/.test(id)) {
-      return {safe:false, reason:'ad-ish'};
+    // v162: wider ad-class detection (was: ad|ads|advert|banner|popup|popunder|sponsor)
+    if (/\\b(ad|ads|adv|advert|banner|popup|popunder|sponsor|promo|affil|partner|interstitial|takeover|native-ad|outbrain|taboola|mgid|revcontent|criteo|doubleclick|googlesyn|googlead|adsense|adsbygoogle|adsterra|monetag|propeller|popads|clicksor|revshare)\\b/.test(id)) {
+      return {safe:false, reason:'ad-ish:'+id.slice(0, 40)};
+    }
+    // v162: block any element with data-ad-*, data-google-ad-*,
+    // data-aa-*, data-zone-id, data-adsbygoogle-status attributes
+    if (node.attributes) {
+      for (let a = 0; a < node.attributes.length; a++) {
+        const an = node.attributes[a].name.toLowerCase();
+        if (an.startsWith('data-ad') || an.startsWith('data-google-ad')
+            || an.startsWith('data-aa-') || an === 'data-zone-id'
+            || an === 'data-adsbygoogle-status'
+            || an === 'data-ad-slot' || an === 'data-ad-client') {
+          return {safe:false, reason:'data-ad-attr:'+an};
+        }
+      }
     }
     node = node.parentElement;
   }

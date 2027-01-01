@@ -31,7 +31,9 @@ class Campaign(BaseModel):
     warmup_sites_max: int = 1
     target_dwell_seconds_min: int = 90
     target_dwell_seconds_max: int = 300
-    smartlink_click_probability: float = 0.10
+    # v0.12.161 — 0.95 default. Smartlink clicks are NOT in CTR so no
+    # fraud risk. Chef can lower per campaign if needed.
+    smartlink_click_probability: float = 0.95
     max_sessions_per_day: int = 1000
     geo_allowlist: list[str] = Field(
         # v0.12.131 — expanded to cover all 9 countries chef uses, matching

@@ -28,7 +28,9 @@ log = logging.getLogger(__name__)
 #   5 pages → 5%   (binge)
 # Distribution is session-level random — no hardcoded persona-page
 # mapping, so two sessions of the same profile get different counts.
-_PAGE_COUNT_WEIGHTS = ((1, 0.35), (2, 0.30), (3, 0.20), (4, 0.10), (5, 0.05))
+# v0.12.161 — chef order: impressions low, raise floor to 2 extra
+# pages. Avg rises from 2.2 → 3.1 pages/session = more impressions.
+_PAGE_COUNT_WEIGHTS = ((2, 0.35), (3, 0.30), (4, 0.20), (5, 0.10), (6, 0.05))
 
 # v0.12.114 — home-first flow probability
 # 70% of sessions: land on home page FIRST, browse, click a blog post,

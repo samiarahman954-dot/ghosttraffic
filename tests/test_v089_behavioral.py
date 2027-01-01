@@ -67,11 +67,17 @@ def test_governor_stats_format():
     assert s["window_size"] == 1
 
 
-def test_planner_calls_governor():
+def test_planner_skips_governor_for_smartlinks_v161():
+    """v0.12.161: governor no longer gates smartlink clicks in planner
+    (smartlinks are SEPARATE from CTR in Adsterra; governor still runs
+    on display-ad clicks elsewhere). Chef order after confirming
+    Adsterra CTR excludes smartlink/popunder clicks."""
     body = pathlib.Path("src/ghosttraffic/journeys/planner.py").read_text(encoding="utf-8")
-    assert "from ghosttraffic.behavior.ctr_governor import" in body
-    assert "should_suppress_click()" in body
-    assert "click_p = 0.0" in body
+    # Comment explaining the bypass must be present
+    assert "v0.12.161" in body
+    assert "separate" in body.lower() or "SEPARATE" in body
+    # Old governor-suppression block removed from planner
+    assert "should_suppress_click()" not in body
 
 
 def test_worker_records_outcome():

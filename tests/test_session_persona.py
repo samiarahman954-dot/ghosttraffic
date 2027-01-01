@@ -41,10 +41,12 @@ def test_dwell_per_persona_in_range():
             assert persona.dwell_min <= d <= persona.dwell_max
 
 
-def test_quick_bounce_has_zero_clicks():
-    """Quick bounce = real user who regrets the click. Zero engagement."""
+def test_quick_bounce_persona_properties():
+    """v0.12.161: quick_bounce still abandons early + no multi-page,
+    but WILL click smartlink 60% of time (smartlink clicks are
+    SEPARATE from CTR in Adsterra — safe to always click)."""
     bounce = next(p for _, p in _PERSONAS if p.name == "quick_bounce")
-    assert bounce.smartlink_click_prob == 0.0
+    assert bounce.smartlink_click_prob >= 0.50  # v161 uplift
     assert bounce.multi_page_prob == 0.0
     assert bounce.abandon_early_prob == 1.0
 
