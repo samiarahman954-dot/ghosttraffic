@@ -129,6 +129,32 @@ class Worker:
                          self.id)
 
     async def run_one(self, job: Job) -> bool:
+        # v0.12.173 — publish a live-trace entry IMMEDIATELY so the
+        # Dashboard's "Live sessions" matches "inflight" the moment
+        # this worker takes a job. Previously the trace only appeared
+        # after proxy canary probe (30-60s), so inflight showed 2
+        # while live showed 1 during proxy acquire. The step name
+        # updates as we progress (preflight → profile → proxy →
+        # browser_launch). Wrap the whole method so early returns
+        # also clear (the existing finally below only fires on the
+        # hot path through browser launch).
+        from ghosttraffic.scheduler.live_trace import live_trace
+        live_trace.set_step(self.id, session_id="",
+                            campaign_id=job.campaign_id,
+                            profile_label="(acquiring)",
+                            step="preflight")
+        try:
+            return await self._run_one_inner(job)
+        finally:
+            # Defensive clear — if we returned early before reaching
+            # the inner finally, the trace would otherwise leak.
+            try:
+                live_trace.clear(self.id)
+            except Exception:
+                pass
+
+    async def _run_one_inner(self, job: Job) -> bool:
+        from ghosttraffic.scheduler.live_trace import live_trace
         self._refresh_mode()
         # v0.12.82 Power Pack — preflight fast-reject: cheap checks
         # before paying the 2-3s Chromium launch cost. Saves CPU + RAM
@@ -211,6 +237,10 @@ class Worker:
                     )
                 return False
 
+            live_trace.set_step(self.id, session_id="",
+                                campaign_id=job.campaign_id,
+                                profile_label="(acquiring)",
+                                step="profile_acquire")
             v = ProfileVault(s)
             # In direct (test) mode, don't enforce nursery aging — the test is
             # about proving the pipeline works, not about realistic traffic
@@ -256,6 +286,13 @@ class Worker:
         success = False
         session_row = None
         if self.router is not None:
+            live_trace.set_step(
+                self.id, session_id="",
+                campaign_id=job.campaign_id,
+                profile_label=profile.label,
+                step="proxy_acquire",
+                detail={"country": profile.geo_country,
+                        "city": profile.geo_city})
             try:
                 lease = self.router.acquire(
                     profile_id=str(pid),
