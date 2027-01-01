@@ -36,34 +36,8 @@ async def on_target(actor: Actor, *, min_seconds: int, max_seconds: int,
     except Exception as e:
         log.debug("popunder_guard attach failed: %r", e)
 
-    # v0.12.170 — Flow Integrity Monitor is OFF BY DEFAULT.
-    # Chef's v168/v169 report: FIM was triggering false-positive
-    # hijacks (browser internal pages, incorrect target URL snapshot
-    # when entry was imperfect) and the recovery goto loop refreshed
-    # the page 5-6 times per session. Until the target-URL capture
-    # problem is fully solved, rely on the older popunder_guard
-    # (tab-swap only, no forced goto) which has been stable since
-    # v0.12.163.
-    #
-    # Chef can opt into FIM with env GT_FIM_ENABLED=1.
-    import os as _os
-    fim = None
-    if _os.environ.get("GT_FIM_ENABLED", "0").strip() in ("1", "true", "yes"):
-        try:
-            from ghosttraffic.behavior.flow_integrity import (
-                FlowIntegrityMonitor,
-            )
-            # Prefer a real http(s) URL; fall back to current page.
-            target_url_for_fim = target_url if target_url.startswith(
-                ("http://", "https://")) else (actor.page.url or "")
-            fim = FlowIntegrityMonitor(
-                actor, target_url_for_fim,
-                session_id=getattr(actor, "session_id", ""),
-            )
-            await fim.start()
-            actor._gt_fim = fim
-        except Exception as e:
-            log.debug("FIM init failed: %r", e)
+    # v0.12.172 — FIM removed. popunder_guard (v0.12.163, tab-swap
+    # only) handles the real nav-push popunder case cleanly.
 
     # v0.12.109 — Layer 2 variance: session-level behavior tuning.
     # Each session gets its own scroll style, zoom level, misclick rate.
@@ -324,15 +298,5 @@ async def on_target(actor: Actor, *, min_seconds: int, max_seconds: int,
                 log.debug("forced-exit popunder_guard failed: %r", e)
         except Exception as e:
             log.debug("forced-exit popunder click failed: %r", e)
-
-    # v0.12.166 — stop FIM and emit its report into debug ring so
-    # chef sees hijacks + recovery outcomes in Debug tab.
-    try:
-        if fim is not None:
-            await fim.stop()
-            from ghosttraffic.obs.debug import activity as _act
-            _act("flow_integrity.report", **fim.report())
-    except Exception as e:
-        log.debug("FIM stop/report failed: %r", e)
 
     return elapsed

@@ -82,7 +82,6 @@ export const api = {
             { method: 'POST' }),
   flowVerify: () => j<any>('/flow/verify'),
   flowRecent: (limit = 10) => j<any>(`/flow/recent-sessions?limit=${limit}`),
-  flowIntegrity: () => j<any>('/flow/integrity'),
   testProxy: (provider: string, country = 'US') =>
     j<any>('/settings/test-proxy', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },

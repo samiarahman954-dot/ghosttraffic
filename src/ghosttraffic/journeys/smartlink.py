@@ -20,11 +20,8 @@ async def click_smartlink(actor: Actor, *, selector: str | None,
     rng = rng or random.Random()
     actor.last_smartlink_error = None  # cleared on each call
 
-    # v0.12.167 — smartlink now opens in new background tab via
-    # Ctrl+Click / window.open. Current tab stays on target. No
-    # need to pause FIM — publisher never leaves the page.
-    # (fim variable kept as None for backward compat with epilog.)
-    fim = getattr(actor, "_gt_fim", None)
+    # v0.12.167 — smartlink opens in new background tab via Ctrl+Click
+    # or window.open. Current tab stays on target.
 
     # v0.12.167 — chef order: smartlink MUST open in new background
     # tab, never navigate current tab. Ctrl+Click (Cmd+Click on Mac)

@@ -15,8 +15,6 @@ export function Flow() {
   // v0.12.78 — Full Leak Guard scan state
   const [scanRunning, setScanRunning] = useState(false);
   const [scanReport, setScanReport] = useState<any>(null);
-  // v0.12.166 — Flow Integrity Monitor reports (hijack + recovery)
-  const [fim, setFim] = useState<any>(null);
 
   async function runLeakScan() {
     setScanRunning(true);
@@ -31,14 +29,12 @@ export function Flow() {
 
   async function refresh() {
     setLoading(true);
-    const [v, r, f] = await Promise.all([
+    const [v, r] = await Promise.all([
       runAction(push, 'Flow verify', () => api.flowVerify(), { silent: true }),
       runAction(push, 'Flow recent', () => api.flowRecent(10), { silent: true }),
-      runAction(push, 'Flow integrity', () => api.flowIntegrity(), { silent: true }),
     ]);
     if (v) setReport(v);
     if (r) setRecent(r.items || []);
-    if (f) setFim(f);
     setLoading(false);
   }
 
@@ -248,115 +244,6 @@ export function Flow() {
         )}
       </div>
 
-      {/* v0.12.166 — Flow Integrity Monitor report. Chef's long-standing
-          complaint: "tumi target theke baire chole jasso, ads click
-          korteso, ads er landing page scroll korteso". FIM catches that
-          and self-heals; this panel shows proof it is doing its job. */}
-      {fim && (
-        <div className="card">
-          <div className="flex items-center gap-3 mb-3">
-            <h2 className="text-lg font-semibold">
-              🛡 Flow Integrity Monitor
-            </h2>
-            <span className="badge badge-info">v0.12.166</span>
-            <span className={`ml-auto text-sm ${
-              fim.recovery_rate_pct >= 95 ? 'text-emerald-400'
-              : fim.recovery_rate_pct >= 80 ? 'text-amber-400'
-              : 'text-red-400'}`}>
-              {fim.recovery_rate_pct}% recovered
-            </span>
-          </div>
-          <p className="text-sm text-slate-400 mb-3">
-            Watches every session continuously. Detects when
-            popunders hijack the page to an ad landing and
-            self-heals (tab-swap / go-back / force goto target).
-            This is how we stop scrolling on ad pages and losing
-            impressions.
-          </p>
-          <div className="grid grid-cols-3 gap-3 mb-3">
-            <div className="stat">
-              <div className="stat-label">Hijacks caught</div>
-              <div className="stat-value">{fim.total_hijacks}</div>
-            </div>
-            <div className="stat">
-              <div className="stat-label">Recovered</div>
-              <div className="stat-value text-emerald-400">
-                {fim.total_recoveries}
-              </div>
-            </div>
-            <div className="stat">
-              <div className="stat-label">Failed</div>
-              <div className={`stat-value ${
-                fim.total_failures > 0 ? 'text-red-400' : 'text-slate-500'}`}>
-                {fim.total_failures}
-              </div>
-            </div>
-          </div>
-          {fim.top_hijacker_hosts && fim.top_hijacker_hosts.length > 0 && (
-            <div className="mb-3">
-              <div className="text-xs text-slate-400 mb-1">
-                Top hijacker hosts (which ad networks tried to steal the tab):
-              </div>
-              <div className="flex flex-wrap gap-1">
-                {fim.top_hijacker_hosts.map((pair: any, i: number) => (
-                  <span key={i}
-                    className="text-xs px-2 py-1 rounded bg-slate-800 text-slate-300">
-                    {pair[0]} × {pair[1]}
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
-          {fim.by_recovery_strategy && Object.keys(fim.by_recovery_strategy).length > 0 && (
-            <div className="mb-3">
-              <div className="text-xs text-slate-400 mb-1">
-                Recovery strategy used:
-              </div>
-              <div className="flex flex-wrap gap-1">
-                {Object.entries(fim.by_recovery_strategy).map(
-                  ([k, v]: any, i: number) => (
-                  <span key={i}
-                    className={`text-xs px-2 py-1 rounded ${
-                      k === 'FAILED' ? 'bg-red-950 text-red-300'
-                      : 'bg-emerald-950 text-emerald-300'}`}>
-                    {k}: {v}
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
-          {fim.recent_sessions && fim.recent_sessions.length > 0 && (
-            <details>
-              <summary className="text-xs text-slate-400 cursor-pointer">
-                Last {fim.recent_sessions.length} sessions
-              </summary>
-              <table className="w-full text-xs mt-2">
-                <thead>
-                  <tr className="text-slate-500">
-                    <th className="text-left">Target host</th>
-                    <th className="text-center">Hijacks</th>
-                    <th className="text-center">Recovered</th>
-                    <th className="text-center">Failed</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {fim.recent_sessions.map((r: any, i: number) => (
-                    <tr key={i} className="border-t border-slate-800">
-                      <td className="text-slate-400">{r.target_host}</td>
-                      <td className="text-center">{r.hijacks}</td>
-                      <td className="text-center text-emerald-400">{r.recovered}</td>
-                      <td className={`text-center ${
-                        r.failed > 0 ? 'text-red-400' : 'text-slate-600'}`}>
-                        {r.failed}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </details>
-          )}
-        </div>
-      )}
     </div>
   );
 }
