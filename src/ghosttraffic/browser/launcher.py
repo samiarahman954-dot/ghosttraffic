@@ -145,6 +145,20 @@ def launch_args(profile: Profile, ram_lite: bool | None = None) -> list[str]:
                 args.append(f)
                 existing.add(f)
     args.append(f"--lang={profile.languages[0]}")
+    # v0.12.177 — also pass --accept-lang so navigator.languages in
+    # every context (main, iframe, WORKER, service worker) matches
+    # the profile. Chef's Sentinel report 2027-01-01 12:59 showed
+    # Suspicious 50 with "Browser contradicts itself in a background
+    # worker — Background worker says: languages: en-US". The --lang
+    # flag alone only affects Chrome's UI; navigator.languages in JS
+    # contexts defaults to en-US unless --accept-lang is given.
+    # Workers inherit --accept-lang from the renderer process at
+    # creation time, so no per-worker shim is needed for this field.
+    _langs = profile.languages or [profile.accept_language.split(",")[0]]
+    # Chromium takes a plain comma-separated list here; it builds the
+    # q-weighted Accept-Language header itself. navigator.languages
+    # reads this list directly.
+    args.append("--accept-lang=" + ",".join(_langs))
     if profile.device_type.value == "desktop":
         args.append(f"--window-size={profile.screen_width},{profile.screen_height}")
     return args
