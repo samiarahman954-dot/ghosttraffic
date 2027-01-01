@@ -51,6 +51,8 @@ def test_fim_exported_in_behavior_init():
 
 
 def test_target_wires_fim():
+    """FIM is now opt-in (GT_FIM_ENABLED=1) since v0.12.170 —
+    the module is still wired, just gated behind an env check."""
     src = pathlib.Path(
         "src/ghosttraffic/journeys/target.py"
     ).read_text(encoding="utf-8")
@@ -58,6 +60,8 @@ def test_target_wires_fim():
     assert "await fim.start()" in src
     assert "await fim.stop()" in src
     assert "actor._gt_fim = fim" in src
+    # v0.12.170 — the env gate
+    assert 'GT_FIM_ENABLED' in src
 
 
 def test_smartlink_opens_in_new_tab_via_ctrl_click():

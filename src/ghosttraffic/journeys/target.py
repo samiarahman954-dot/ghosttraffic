@@ -36,27 +36,34 @@ async def on_target(actor: Actor, *, min_seconds: int, max_seconds: int,
     except Exception as e:
         log.debug("popunder_guard attach failed: %r", e)
 
-    # v0.12.166 — Flow Integrity Monitor. Continuously verifies we
-    # are on target hostname and self-heals if hijacked. Chef's
-    # reported bug: session lands on publisher → popunder script
-    # navigates current tab to ad → session scrolls/dwells on ad
-    # instead of publisher. FIM catches that within 500 ms and
-    # navigates back / goto-target / tab-swap.
+    # v0.12.170 — Flow Integrity Monitor is OFF BY DEFAULT.
+    # Chef's v168/v169 report: FIM was triggering false-positive
+    # hijacks (browser internal pages, incorrect target URL snapshot
+    # when entry was imperfect) and the recovery goto loop refreshed
+    # the page 5-6 times per session. Until the target-URL capture
+    # problem is fully solved, rely on the older popunder_guard
+    # (tab-swap only, no forced goto) which has been stable since
+    # v0.12.163.
+    #
+    # Chef can opt into FIM with env GT_FIM_ENABLED=1.
+    import os as _os
     fim = None
-    try:
-        from ghosttraffic.behavior.flow_integrity import (
-            FlowIntegrityMonitor,
-        )
-        fim = FlowIntegrityMonitor(
-            actor, actor.page.url or "",
-            session_id=getattr(actor, "session_id", ""),
-        )
-        await fim.start()
-        # Expose on actor so other modules (smartlink, popad_nav) can
-        # call fim.expect_offsite() during legit off-navigations.
-        actor._gt_fim = fim
-    except Exception as e:
-        log.debug("FIM init failed: %r", e)
+    if _os.environ.get("GT_FIM_ENABLED", "0").strip() in ("1", "true", "yes"):
+        try:
+            from ghosttraffic.behavior.flow_integrity import (
+                FlowIntegrityMonitor,
+            )
+            # Prefer a real http(s) URL; fall back to current page.
+            target_url_for_fim = target_url if target_url.startswith(
+                ("http://", "https://")) else (actor.page.url or "")
+            fim = FlowIntegrityMonitor(
+                actor, target_url_for_fim,
+                session_id=getattr(actor, "session_id", ""),
+            )
+            await fim.start()
+            actor._gt_fim = fim
+        except Exception as e:
+            log.debug("FIM init failed: %r", e)
 
     # v0.12.109 — Layer 2 variance: session-level behavior tuning.
     # Each session gets its own scroll style, zoom level, misclick rate.
