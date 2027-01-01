@@ -3005,6 +3005,35 @@ def _build_lean_init_script(profile: Profile, fp: Fingerprint) -> str:
             str(getattr(profile, "id", "default")), os_fam_val,
             profile_ua=getattr(profile, "user_agent", None))
 
+    # v0.12.164 — Worker context navigator spoof. Chef's 2027-01-01
+    # Traffic Sentinel caught +50 pts: "Background worker says:
+    # platform: Win32" while main page said Linux armv8l. Workers
+    # run in isolated scope that Playwright's add_init_script
+    # cannot reach. Fix: override window.Worker/SharedWorker/
+    # serviceWorker.register so every worker script is wrapped with
+    # a prepended stealth shim that sets matching navigator values.
+    from ghosttraffic.browser.worker_spoof import build_worker_shim
+    _os_fam_lower = _os_fam_val.lower() if _os_fam_val else "windows"
+    _plat_map = {
+        "windows": "Win32",
+        "macos": "MacIntel",
+        "linux": "Linux x86_64",
+        "android": "Linux armv8l",
+        "ios": "iPhone",
+    }
+    _worker_platform = _plat_map.get(_os_fam_lower, "Win32")
+    _worker_ua = getattr(profile, "user_agent", None) or ""
+    _worker_cores = int(getattr(profile, "cpu_cores", 8) or 8)
+    _worker_mem = int(getattr(profile, "device_memory_gb", 8) or 8)
+    _worker_lang = getattr(profile, "language", None) or "en-US"
+    _worker_spoof_js = build_worker_shim(
+        platform=_worker_platform,
+        user_agent=_worker_ua,
+        cores=_worker_cores,
+        memory_gb=_worker_mem,
+        languages=[_worker_lang],
+    )
+
     return f"""
 (() => {{
   'use strict';
@@ -3073,13 +3102,19 @@ def _build_lean_init_script(profile: Profile, fp: Fingerprint) -> str:
     }};
   }} catch(e){{}}
 
-  // ---- 1. webdriver — DELETE, not override ------------------------------
-  // v0.12.145 — Object.defineProperty leaves "webdriver-getter" leak.
-  // Patchright handles this natively. We just ensure deleted.
-  try {{
-    try {{ delete Navigator.prototype.webdriver; }} catch (e) {{}}
-    try {{ delete navigator.webdriver; }} catch (e) {{}}
-  }} catch (e) {{}}
+  // ---- 1. webdriver — do NOT touch at JS level --------------------------
+  // v0.12.145 flagged "webdriver-getter" leak from defineProperty.
+  // Fix was to delete instead — but v0.12.164 chef's Sentinel still
+  // caught "patched: webdriver-removed" (+45 pts). Sentinel detected
+  // that something JS-side touched webdriver.
+  //
+  // Patchright's chromium binary handles navigator.webdriver at the
+  // C++ level. Any JS manipulation (define, delete, get) leaves a
+  // heap signature Sentinel tracks. Best behavior: DO NOTHING in JS.
+  // Patchright's native hide is invisible to JS inspectors.
+  //
+  // If a probe still shows webdriver=true, the fix is Patchright's
+  // build config, not more JS stealth.
 
   // ---- 1b. v0.12.111 per-profile hardware variance -----------------------
   // Each profile gets its own cores/memory/screen size from a common-value
@@ -3090,6 +3125,13 @@ def _build_lean_init_script(profile: Profile, fp: Fingerprint) -> str:
   // ---- 1c. v0.12.113 FULL spoof (UA/Sec-CH-UA/WebGL/fonts/codecs) --------
   // Consistency guaranteed by building all values from one profile seed.
 {full_spoof_js}
+
+  // ---- 1d. v0.12.164 Worker context navigator spoof ----------------------
+  // Chef's 2027-01-01 Sentinel caught +50 "Background worker says:
+  // platform: Win32" — workers get isolated scope without our init
+  // script. Override Worker/SharedWorker/serviceWorker to wrap worker
+  // scripts with a prepended navigator shim matching main-page values.
+{_worker_spoof_js}
 
   // ---- 2. Playwright + CDP + Selenium marker scrub -----------------------
   try {{

@@ -1,7 +1,19 @@
 from __future__ import annotations
 
-CHROME_VERSIONS = ("130.0.0.0", "131.0.0.0", "131.0.6778.85", "132.0.0.0")
-CHROME_ANDROID_VERSIONS = ("130.0.6723.102", "131.0.6778.81", "132.0.0.0")
+# v0.12.164 — chef's Traffic Sentinel (2027-01-01 03:44) flagged
+# "Browser engine does not match the claimed browser or version"
+# for score +50: "Claims to be: Chrome 131.0.6778.81, engine is:
+# Chrome 140 or newer". Patchright's bundled chromium ships at
+# Chrome 140+ but our UA dataset capped at 132. Engine-vs-UA gap
+# = instant tell for Sentinel + every modern detector.
+#
+# Chrome release timeline (as of 2026-12): 140 stable, 141 beta,
+# 142 canary. Real visitor mix skews to N and N-1, so stamp 140
+# and 141 as the bulk, 142 as 10% leading-edge adopters.
+CHROME_VERSIONS = ("140.0.7339.80", "140.0.7339.127", "141.0.7390.54",
+                    "141.0.7390.76", "142.0.7440.49")
+CHROME_ANDROID_VERSIONS = ("140.0.7339.80", "141.0.7390.76",
+                            "141.0.7390.54", "142.0.7440.49")
 SAFARI_IOS_VERSIONS = (
     # v0.12.131 — all modern iOS (15+) uses AppleWebKit/605.1.15.
     # The "Safari/604.1" at end-of-UA is a separate fixed string handled
@@ -9,16 +21,21 @@ SAFARI_IOS_VERSIONS = (
     # emitting AppleWebKit/604.1 (iOS 10/11 era) — instant flag.
     # Full range covers iPhone SE 3 (iOS 15+), iPhone 13/14 (iOS 16+),
     # iPhone 15/15 Pro (iOS 17+). Safari version MUST match iOS version.
+    # v0.12.164 — added iOS 18.2/18.3 (current at Dec 2026).
+    # Full list including 15.0/17.2 because device dataset maps some
+    # iPhone models to specific iOS versions (see devices.py) — each
+    # iOS version in devices.py MUST have a Safari-version match here.
     ("15.0", "605.1.15"), ("16.0", "605.1.15"),
     ("17.0", "605.1.15"), ("17.2", "605.1.15"),
     ("17.4", "605.1.15"), ("18.1", "605.1.15"),
+    ("18.2", "605.1.15"), ("18.3", "605.1.15"),
 )
 SAFARI_MAC_VERSIONS = (
-    ("17.0", "605.1.15"), ("17.6", "605.1.15"), ("18.0", "605.1.15"),
+    ("17.6", "605.1.15"), ("18.0", "605.1.15"), ("18.2", "605.1.15"),
 )
-SAMSUNG_VERSIONS = ("23.0", "24.0", "25.0")
-EDGE_VERSIONS = ("130.0.2849.56", "131.0.2903.51")
-FIREFOX_VERSIONS = ("131.0", "132.0", "133.0")
+SAMSUNG_VERSIONS = ("25.0", "26.0", "27.0")
+EDGE_VERSIONS = ("140.0.3485.42", "141.0.3537.57", "142.0.3595.22")
+FIREFOX_VERSIONS = ("141.0", "142.0", "143.0")
 
 
 def build_chrome_android_ua(os_version, model, chrome_ver):

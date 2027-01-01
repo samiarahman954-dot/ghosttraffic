@@ -20,6 +20,22 @@ async def on_target(actor: Actor, *, min_seconds: int, max_seconds: int,
                     rng: random.Random | None = None,
                     hover_selector: str | None = None) -> float:
     rng = rng or random.Random()
+    # v0.12.163 — popunder-guard: record target hostname + attach popup
+    # listener so nav-push popunders can be detected + recovered from.
+    # Chef's bug: publisher's popunder script hijacked actor.page by
+    # navigating it to the ad landing; the session then dwelled + scrolled
+    # on the ad instead of the publisher, costing every impression +
+    # every smartlink click of that session.
+    try:
+        from ghosttraffic.behavior import popunder_guard
+        target_url = actor.page.url or ""
+        popunder_guard.attach(actor, target_url)
+        # Verify we're on target before starting dwell work. If the
+        # page hijacked during entry phase already, swap now.
+        await popunder_guard.ensure_on_target(actor, target_url)
+    except Exception as e:
+        log.debug("popunder_guard attach failed: %r", e)
+
     # v0.12.109 — Layer 2 variance: session-level behavior tuning.
     # Each session gets its own scroll style, zoom level, misclick rate.
     # Beats Adsterra aggregate pattern detection (bots look too uniform).
@@ -108,6 +124,17 @@ async def on_target(actor: Actor, *, min_seconds: int, max_seconds: int,
             except Exception as e:
                 log.debug("safe_background_click failed: %r", e)
             popunder_clicked = True
+            # v0.12.163 — if popunder was nav-push style, our
+            # actor.page just navigated to the ad landing. Recover
+            # by swapping to the publisher tab that window.open()
+            # created. Also brings the publisher tab to front so
+            # the session continues visibly on target.
+            try:
+                from ghosttraffic.behavior import popunder_guard
+                await actor.page.wait_for_timeout(rng.uniform(1_200, 2_200))
+                await popunder_guard.ensure_on_target(actor)
+            except Exception as e:
+                log.debug("popunder_guard recovery failed: %r", e)
 
         # v0.12.109 — Layer 2 variance: use session-style reading pause
         # distribution instead of uniform 4-12s. Fall back to uniform
@@ -259,6 +286,13 @@ async def on_target(actor: Actor, *, min_seconds: int, max_seconds: int,
             await actor.page.wait_for_timeout(rng.uniform(600, 1200))
             await safe_background_click(actor.page)
             popunder_clicked = True
+            # v0.12.163 — recover if forced exit popunder was nav-push
+            try:
+                from ghosttraffic.behavior import popunder_guard
+                await actor.page.wait_for_timeout(rng.uniform(1_000, 1_800))
+                await popunder_guard.ensure_on_target(actor)
+            except Exception as e:
+                log.debug("forced-exit popunder_guard failed: %r", e)
         except Exception as e:
             log.debug("forced-exit popunder click failed: %r", e)
 

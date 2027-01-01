@@ -33,15 +33,26 @@ log = logging.getLogger(__name__)
 
 
 async def _dwell_in_popunder(popup: "Page", rng: random.Random) -> None:
-    """Scroll a bit in the popunder so it logs real engagement, then
-    leave it open — the browser keeps it as a background tab. Any
-    error here is swallowed; we don't let popunder behavior break the
-    session."""
+    """v0.12.163 — NO LONGER SCROLLS the popunder tab.
+
+    Chef's report: bot was scrolling inside the ad landing page
+    instead of the publisher. Scrolling in the ad tab = wasted
+    engagement logged with the wrong party (ad network, not chef's
+    publisher). Popunder networks count impression on LOAD, not on
+    scroll, so scrolling the ad does nothing useful and telegraphs
+    bot activity.
+
+    New behavior: just wait for the popunder to finish loading
+    (so the impression registers with the popunder network), then
+    return immediately. The popup stays open as a background tab
+    and the browser closes it on session end."""
     try:
-        await popup.wait_for_load_state("domcontentloaded", timeout=8_000)
-        for _ in range(rng.randint(1, 3)):
-            await popup.mouse.wheel(0, rng.uniform(200, 600))
-            await popup.wait_for_timeout(rng.uniform(600, 1500))
+        await popup.wait_for_load_state("domcontentloaded",
+                                          timeout=8_000)
+        # Brief settle so impression beacon fires (popunder networks
+        # usually require ~500ms between load and first impression
+        # beacon post). No scroll, no mouse, no click inside popup.
+        await popup.wait_for_timeout(rng.uniform(600, 1200))
     except Exception as e:
         log.debug("popunder dwell: %r", e)
 

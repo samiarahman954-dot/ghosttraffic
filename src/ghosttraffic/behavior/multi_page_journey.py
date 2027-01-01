@@ -340,12 +340,66 @@ async def visit_internal_pages(page, rng: random.Random,
             # 500-1500ms pre-click settle — visitor finishes reading,
             # cursor settles, then click.
             await page.wait_for_timeout(rng.uniform(500, 1500))
+            # v0.12.163 — record which page/hostname we expect to remain
+            # on after this click. Nav-push popunders can hijack the
+            # current Page reference to the ad landing; we check after
+            # the wait and if needed find + switch to the publisher tab.
+            from urllib.parse import urlparse
+            expected_host = (urlparse(page.url).netloc or "").lower()
+            if expected_host.startswith("www."):
+                expected_host = expected_host[4:]
             clicked = await safe_background_click(page, attempts=8)
             if clicked:
                 # Short pause after click so popunder script has time
                 # to open + close its tab. Chef's popunder ~1.5-3s to
                 # open + 2s auto-close = 4-5s total.
                 await page.wait_for_timeout(rng.uniform(2_000, 4_500))
+                # v0.12.163 — if nav-push popunder hijacked `page`
+                # to the ad landing, the current tab is no longer on
+                # our publisher. Check + if needed switch `page` to
+                # the publisher's duplicated tab in the context.
+                cur_host = (urlparse(page.url).netloc or "").lower()
+                if cur_host.startswith("www."):
+                    cur_host = cur_host[4:]
+                if (expected_host and cur_host
+                        and cur_host != expected_host
+                        and not cur_host.endswith("." + expected_host)):
+                    # Hijacked — find the publisher tab in context
+                    try:
+                        publisher_tab = None
+                        for p in page.context.pages:
+                            if p is page:
+                                continue
+                            try:
+                                h = (urlparse(p.url).netloc or "").lower()
+                                if h.startswith("www."):
+                                    h = h[4:]
+                            except Exception:
+                                continue
+                            if (h == expected_host
+                                    or h.endswith("." + expected_host)):
+                                publisher_tab = p
+                                break
+                        if publisher_tab is not None:
+                            log.info(
+                                "multi-page popunder hijack recovered: "
+                                "%s → %s",
+                                page.url[:60], publisher_tab.url[:60],
+                            )
+                            try:
+                                await publisher_tab.bring_to_front()
+                            except Exception:
+                                pass
+                            page = publisher_tab
+                        else:
+                            log.warning(
+                                "multi-page popunder hijacked page but "
+                                "no publisher tab found in context — "
+                                "aborting further internal pages"
+                            )
+                            break
+                    except Exception as e:
+                        log.debug("hijack recovery failed: %r", e)
             else:
                 log.debug("multi-page: no safe click point on %s", next_url)
         except Exception as e:

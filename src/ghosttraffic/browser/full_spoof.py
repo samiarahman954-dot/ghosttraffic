@@ -286,26 +286,36 @@ def build_full_spoof_js(profile_id: str, os_family: str = "windows",
   } catch (e) {}
 
   // WebGL vendor/renderer (requires UNMASKED hooks)
+  // v0.12.164 — Sentinel caught "Built-in browser functions were
+  // replaced +35: Replaced: getParameter". Fix: wrap getParameter
+  // replacement with __gt_mark_native so Function.prototype.toString
+  // inspection returns "function getParameter() { [native code] }".
   try {
     const UNMASKED_VENDOR = 0x9245;
     const UNMASKED_RENDERER = 0x9246;
     const origGetParameter = WebGLRenderingContext.prototype.getParameter;
-    WebGLRenderingContext.prototype.getParameter = function (p) {
+    const _gpWGL1 = function getParameter(p) {
       if (p === UNMASKED_VENDOR) return _spoof_webgl_vendor;
       if (p === UNMASKED_RENDERER) return _spoof_webgl_renderer;
       if (p === 0x1F00) return _spoof_webgl_vendor;  // VENDOR
       if (p === 0x1F01) return _spoof_webgl_renderer; // RENDERER
       return origGetParameter.apply(this, arguments);
     };
+    WebGLRenderingContext.prototype.getParameter =
+      (window.__gt_mark_native
+        ? window.__gt_mark_native(_gpWGL1, 'getParameter') : _gpWGL1);
     if (window.WebGL2RenderingContext) {
       const origGetParameter2 = WebGL2RenderingContext.prototype.getParameter;
-      WebGL2RenderingContext.prototype.getParameter = function (p) {
+      const _gpWGL2 = function getParameter(p) {
         if (p === UNMASKED_VENDOR) return _spoof_webgl_vendor;
         if (p === UNMASKED_RENDERER) return _spoof_webgl_renderer;
         if (p === 0x1F00) return _spoof_webgl_vendor;
         if (p === 0x1F01) return _spoof_webgl_renderer;
         return origGetParameter2.apply(this, arguments);
       };
+      WebGL2RenderingContext.prototype.getParameter =
+        (window.__gt_mark_native
+          ? window.__gt_mark_native(_gpWGL2, 'getParameter') : _gpWGL2);
     }
   } catch (e) {}
 
@@ -320,7 +330,8 @@ def build_full_spoof_js(profile_id: str, os_family: str = "windows",
     const _webgl_caps = %(webgl_caps)s;
     const _patchCapOverride = (proto) => {
       const orig = proto.getParameter;
-      proto.getParameter = function (p) {
+      // v0.12.164 — mark replacement native (Sentinel +35 detected)
+      const _capGP = function getParameter(p) {
         // MAX_TEXTURE_SIZE = 0x0D33
         if (p === 0x0D33) return _webgl_caps.MAX_TEXTURE_SIZE;
         // MAX_VIEWPORT_DIMS = 0x0D3A (returns Int32Array)
@@ -341,20 +352,25 @@ def build_full_spoof_js(profile_id: str, os_family: str = "windows",
         return this.getParameter_orig ? this.getParameter_orig(p)
           : proto.__orig_getParameter.call(this, p);
       };
+      proto.getParameter = (window.__gt_mark_native
+        ? window.__gt_mark_native(_capGP, 'getParameter') : _capGP);
       proto.__orig_getParameter = orig;
     };
     _patchCapOverride(WebGLRenderingContext.prototype);
     if (window.WebGL2RenderingContext) {
       const orig2 = WebGL2RenderingContext.prototype.getParameter;
-      WebGL2RenderingContext.prototype.getParameter = function (p) {
+      // v0.12.164 — mark native (Sentinel +35)
+      const _gp2 = function getParameter(p) {
         // MAX_COLOR_ATTACHMENTS = 0x8CDF (WebGL2 only)
         if (p === 0x8CDF) return _webgl_caps.MAX_COLOR_ATTACHMENTS;
         // MAX_DRAW_BUFFERS = 0x8824 (WebGL2 only)
         if (p === 0x8824) return _webgl_caps.MAX_DRAW_BUFFERS;
         // MAX_SAMPLES = 0x8D57 (WebGL2 only)
         if (p === 0x8D57) return _webgl_caps.MAX_SAMPLES;
-        return orig.apply(this, arguments);
+        return orig2.apply(this, arguments);
       };
+      WebGL2RenderingContext.prototype.getParameter = (window.__gt_mark_native
+        ? window.__gt_mark_native(_gp2, 'getParameter') : _gp2);
     }
   } catch (e) {}
 
