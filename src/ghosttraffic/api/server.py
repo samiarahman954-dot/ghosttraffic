@@ -122,6 +122,14 @@ async def _lifespan(_: FastAPI):
             cron.register("scrub_blocked_sites", 86400, job_scrub_blocked_sites)
             await cron.start()
             log.info("cron runner active with 11 maintenance jobs")
+            # v0.12.175 — immediate housekeep on startup so old
+            # Safari/Firefox profiles from pre-v171 are retired the
+            # moment chef installs this build; without this chef
+            # would wait up to 1h for the first scheduled housekeep.
+            try:
+                await job_housekeep()
+            except Exception as e:
+                log.debug("startup housekeep pre-run failed: %r", e)
     except Exception as e:
         log.exception("cron bootstrap failed")
     try:

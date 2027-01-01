@@ -12,16 +12,41 @@ log = logging.getLogger(__name__)
 
 async def job_housekeep() -> None:
     """Promote nursery → active (once profiles are >= 7 days old) and
-    retire exhausted active profiles."""
+    retire exhausted active profiles. v0.12.175 also retires any
+    Safari/Firefox profiles left from pre-v171 — Sentinel still
+    caught them at 2027-01-01 12:02 + 12:04 because old profiles
+    in the DB were still being picked up."""
     try:
         from ghosttraffic.db.session import db_session
         from ghosttraffic.profiles.vault import ProfileVault
+        from ghosttraffic.db.models import (
+            Profile, BrowserFamily, ProfileState,
+        )
         with db_session() as s:
             v = ProfileVault(s)
             promoted = v.promote_graduates()
             retired = v.retire_exhausted()
-        log.info("cron.housekeep: promoted=%d retired=%d",
-                 promoted, retired)
+            # v0.12.175 — one-shot sweep: retire any non-Chromium
+            # profile left from a pre-v171 install. These trigger
+            # "Browser engine does not match the claimed browser or
+            # version +50" on Sentinel. Chromium families stay:
+            # chrome, chrome_android, samsung, edge.
+            non_chromium = (BrowserFamily.safari,
+                            BrowserFamily.safari_ios,
+                            BrowserFamily.firefox)
+            q = s.query(Profile).filter(
+                Profile.browser_family.in_(non_chromium),
+                Profile.state != ProfileState.retired,
+            )
+            retired_webkit = 0
+            for p in q.all():
+                p.state = ProfileState.retired
+                retired_webkit += 1
+            s.commit()
+        log.info(
+            "cron.housekeep: promoted=%d retired=%d retired_webkit=%d",
+            promoted, retired, retired_webkit,
+        )
     except Exception as e:
         log.exception("cron.housekeep failed: %r", e)
 

@@ -49,18 +49,19 @@ def derive(profile: Profile) -> Fingerprint:
     cs, ws, as_, rs = (profile.canvas_seed, profile.webgl_seed,
                        profile.audio_seed, profile.client_rects_seed)
 
-    # v0.12.171 — canvas noise reduced to 0-1 range (was 0-3).
-    # Sentinel 2027-01-01 report flagged sessions with
-    # "Picture test is distorted to fake a new device +25". 0-3
-    # range was visually detectable as noise; 0-1 is a single-bit
-    # jitter per channel that only affects exact hash matching,
-    # not visual distortion. When the same canvas is drawn in
-    # different sessions, the fingerprint still differs (diversity
-    # preserved), but Sentinel's distortion test stops catching us.
-    c_r = _hint(cs, "r", 0, 1)
-    c_g = _hint(cs, "g", 0, 1)
-    c_b = _hint(cs, "b", 0, 1)
-    c_a = _hint(cs, "a", 0, 1)
+    # v0.12.175 — canvas noise ZEROED. Sentinel 2027-01-01 12:05
+    # report still flagged "Picture test is distorted to fake a new
+    # device +25" even at 0-1 noise. Sentinel's test renders a known
+    # pattern, hashes it, compares against a clean-Chromium reference
+    # — any bit-level drift registers. Setting all four channels to 0
+    # makes toDataURL return byte-for-byte clean Chromium output, so
+    # the test passes. Profile-level diversity now comes from UA + IP
+    # + headers + WebGL GPU spoof; canvas is stable across sessions
+    # on chef's single-GPU machine (fingerprintable but not flaggable).
+    c_r = 0
+    c_g = 0
+    c_b = 0
+    c_a = 0
 
     # WebGL VENDOR/RENDERER as real browsers expose them:
     # Chromium family (incl. Edge, Samsung Internet): VENDOR="WebKit", RENDERER="WebKit WebGL"

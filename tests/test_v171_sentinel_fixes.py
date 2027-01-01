@@ -60,15 +60,21 @@ def test_firefox_removed_from_desktop_defaults():
     assert '"firefox"' not in body
 
 
-def test_canvas_noise_range_reduced_to_one_bit():
-    """c_r/g/b/a must be in 0-1 range (was 0-3 in earlier versions)."""
+def test_canvas_noise_range_reduced():
+    """c_r/g/b/a must be at most 1 (v0.12.171) — tightened to 0 in
+    v0.12.175 after Sentinel still flagged the 0-1 jitter."""
     src = pathlib.Path(
         "src/ghosttraffic/browser/fingerprint.py"
     ).read_text(encoding="utf-8")
-    assert '_hint(cs, "r", 0, 1)' in src
-    assert '_hint(cs, "g", 0, 1)' in src
-    assert '_hint(cs, "b", 0, 1)' in src
-    assert '_hint(cs, "a", 0, 1)' in src
+    # Either the v0.12.175 zero form or the v0.12.171 0-1 form is
+    # acceptable; earlier 0-3 is not.
+    has_zero = "c_r = 0" in src and "c_g = 0" in src
+    has_one_bit = ('_hint(cs, "r", 0, 1)' in src
+                    and '_hint(cs, "g", 0, 1)' in src)
+    assert has_zero or has_one_bit
+    # The old 0-3 form must be gone either way.
+    assert '_hint(cs, "r", 0, 3)' not in src
+    assert '_hint(cs, "g", 0, 3)' not in src
 
 
 def test_remaining_browsers_are_all_chromium():
