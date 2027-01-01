@@ -234,6 +234,10 @@ async def find_internal_links(page, same_domain: str,
     rejected_by_domain = 0
     rejected_by_path = 0
     rejected_as_home = 0
+    # v0.12.168 — remove www. prefix for comparison (multi_page was
+    # rejecting www.cyberanowar.xyz when same_domain was just
+    # cyberanowar.xyz; now normalized on both sides)
+    want = same_domain[4:] if same_domain.startswith("www.") else same_domain
     for href in links or []:
         if href in exclude_hrefs:
             continue
@@ -243,7 +247,9 @@ async def find_internal_links(page, same_domain: str,
             continue
         # Same domain (or subdomain)
         host = (parsed.netloc or "").lower()
-        if not host or (host != same_domain and not host.endswith("." + same_domain)):
+        if host.startswith("www."):
+            host = host[4:]
+        if not host or (host != want and not host.endswith("." + want)):
             rejected_by_domain += 1
             continue
         path = parsed.path.lower()
@@ -253,8 +259,13 @@ async def find_internal_links(page, same_domain: str,
                 "/privacy", "/terms")):
             rejected_by_path += 1
             continue
-        # Skip query/fragment-only links or home
-        if not path or path == "/":
+        # v0.12.168 — home page is fine for tag/archive pages (they
+        # are a browse target in themselves). Only reject literal
+        # bare "/" when we're currently ON "/".
+        if not path:
+            rejected_as_home += 1
+            continue
+        if path == "/" and page.url.rstrip("/").endswith(want):
             rejected_as_home += 1
             continue
         internal.append(href)

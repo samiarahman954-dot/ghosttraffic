@@ -171,18 +171,62 @@ class FlowIntegrityMonitor:
         return False
 
     async def verify_and_recover(self) -> bool:
-        """Check host; if off-target, try 3 recovery strategies."""
+        """Check host; if off-target, try 3 recovery strategies.
+
+        v0.12.168 — recognize browser-internal states as NOT hijacks:
+          - chromewebdata / chrome-error (failed navigation, Chromium's
+            own error page — not an ad hijack, just a loading failure)
+          - about:blank (new tab initial state)
+          - data: / file: URIs (test fixtures, never real hijacks)
+        These trigger a single quiet goto_target retry without polluting
+        the hijack report with fake events.
+        """
         if self._off_target_ok:
             return True
         if self.is_on_target():
             return True
 
+        current_url = ""
+        try:
+            current_url = self.actor.page.url or ""
+        except Exception:
+            pass
         current = self.current_host()
+
+        # v0.12.168 — browser-internal states (error page, blank, data URIs)
+        # are NOT hijacks. Do a quiet single retry to target_url.
+        is_browser_internal = (
+            not current_url
+            or current_url.startswith("chrome-error:")
+            or current_url.startswith("about:")
+            or current_url.startswith("data:")
+            or current_url.startswith("file:")
+            or current in ("chromewebdata", "")
+        )
+        if is_browser_internal:
+            if self.target_url:
+                try:
+                    await self.actor.page.goto(
+                        self.target_url,
+                        wait_until="domcontentloaded", timeout=15_000)
+                    await asyncio.sleep(0.3)
+                except Exception as e:
+                    log.debug(
+                        "FIM browser-internal recovery (%s) goto failed: %r",
+                        current_url or "blank", e)
+            # Don't log as hijack, don't count against recovery rate.
+            return self.is_on_target()
+
+        # v0.12.168 — recovery backoff. If we already failed 3+ times
+        # on this session, stop spamming attempts.
+        if self.recovery_failures >= 3:
+            return False
+
         hijack = {
             "ts": time.time(),
             "from_target": self.target_host,
             "to_host": current,
-            "to_url": self.actor.page.url,
+            "to_url": current_url,
             "recovery": "",
         }
 
@@ -217,6 +261,7 @@ class FlowIntegrityMonitor:
             log.debug("FIM go_back failed: %r", e)
 
         # Strategy 3: force goto original target URL
+        goto_err = ""
         if self.target_url:
             try:
                 await self.actor.page.goto(
@@ -231,14 +276,21 @@ class FlowIntegrityMonitor:
                               current, self.current_host())
                     return True
             except Exception as e:
-                log.debug("FIM goto_target failed: %r", e)
+                goto_err = f"{type(e).__name__}: {str(e)[:120]}"
+                log.debug("FIM goto_target failed: %s", goto_err)
 
         hijack["recovery"] = "FAILED"
+        # v0.12.168 — record WHY goto_target failed so chef's Flow tab
+        # shows "proxy timeout" / "DNS fail" / "cert error" instead of
+        # a bare "FAILED".
+        if goto_err:
+            hijack["goto_error"] = goto_err
         self.recovery_failures += 1
         self.hijacks.append(hijack)
         log.warning(
-            "FIM: ALL RECOVERY FAILED — session stuck on %s "
-            "(target was %s)", current, self.target_host)
+            "FIM: ALL RECOVERY FAILED — stuck on %s (target was %s). "
+            "goto_target error: %s",
+            current, self.target_host, goto_err or "(none)")
         return False
 
     async def _monitor_loop(self) -> None:

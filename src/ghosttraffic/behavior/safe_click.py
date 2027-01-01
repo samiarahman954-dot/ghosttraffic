@@ -84,7 +84,36 @@ async def safe_background_click(page: "Page", *,
     one. Returns True if we clicked, False if no safe point was found.
 
     The click is a real MouseEvent (via page.mouse), so page-level JS
-    listeners (which is what popunder networks hook) fire."""
+    listeners (which is what popunder networks hook) fire.
+
+    v0.12.168 — RATE-LIMIT per page. Chef's FIM report showed 19 hijacks
+    in one session (safe_click fired many times → each triggered a
+    nav-push popunder → FIM had to recover each time). Cap to at most
+    2 safe_clicks per page load. After that, skip silently. The
+    popunder budget is 2-3 per session anyway; extra clicks only
+    generate hijack-recover churn, not more revenue.
+    """
+    # Rate-limit via a page-attached counter keyed by current url
+    try:
+        current_url = page.url or ""
+    except Exception:
+        current_url = ""
+    # Initialize registry on the context if not present
+    try:
+        ctx = page.context
+        reg = getattr(ctx, "_gt_safeclick_count", None)
+        if reg is None:
+            reg = {}
+            ctx._gt_safeclick_count = reg
+        n = reg.get(current_url, 0)
+        if n >= 2:
+            log.debug("safe_click: budget exhausted for %s (2/2), skipping",
+                       current_url[:80])
+            return False
+        reg[current_url] = n + 1
+    except Exception:
+        pass
+
     try:
         viewport = await page.evaluate(
             "() => ({w: window.innerWidth, h: window.innerHeight})")
