@@ -39,6 +39,21 @@ async def on_target(actor: Actor, *, min_seconds: int, max_seconds: int,
     # v0.12.172 — FIM removed. popunder_guard (v0.12.163, tab-swap
     # only) handles the real nav-push popunder case cleanly.
 
+    # v0.12.174 — target_redirect_guard: install a route-level
+    # abort for cross-host main-frame document navigations. Chef
+    # reported: "targated site e land howar sathe sathe redirect
+    # hocce" — ad zone firing a bare window.location.href to an
+    # ad landing (e.g. qemow.com) REPLACES the current tab, no
+    # new popunder tab is created, so popunder_guard's tab-swap
+    # can't recover. The route guard kills those requests before
+    # the browser commits to them, so the publisher page stays
+    # mounted and the full dwell + multi-page flow can continue.
+    try:
+        from ghosttraffic.behavior import target_redirect_guard
+        await target_redirect_guard.install(actor.page, actor.page.url or "")
+    except Exception as e:
+        log.debug("target_redirect_guard install failed: %r", e)
+
     # v0.12.109 — Layer 2 variance: session-level behavior tuning.
     # Each session gets its own scroll style, zoom level, misclick rate.
     # Beats Adsterra aggregate pattern detection (bots look too uniform).
