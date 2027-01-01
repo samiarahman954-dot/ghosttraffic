@@ -86,7 +86,7 @@ _pool_task: asyncio.Task | None = None
 
 @router.get("/health")
 def health() -> dict:
-    return {"ok": True, "version": "0.12.164"}
+    return {"ok": True, "version": "0.12.165"}
 
 
 class ProfileGenRequest(BaseModel):
@@ -335,6 +335,81 @@ def scheduler_preflight() -> dict:
             "proxy_providers_available": proxy_ok,
             "chromium_bundled": chrome_ok,
         },
+    }
+
+
+@router.post("/scheduler/run-once",
+              dependencies=[Depends(rate_limit("scheduler.run_once",
+                                                 max_calls=30, window_s=60))])
+@_safe
+async def scheduler_run_once(campaign_id: str | None = None) -> dict:
+    """v0.12.165 — Run 1 session NOW for Sentinel testing.
+
+    Picks a country+device from the campaign allowlist, inserts a
+    single job with due_epoch=now+1, returns the job id. Scheduler
+    pool must be running (or will start auto if not) — the next
+    tick picks this job up immediately.
+
+    Chef's use: click 5-10 times in a row to generate back-to-back
+    real sessions, then check Traffic Sentinel for Real vs Bot.
+    """
+    import time as _time
+    import random as _rnd
+    from ghosttraffic.campaigns.store import CampaignStore
+    from ghosttraffic.scheduler.queue import JobQueue, new_job
+
+    store = CampaignStore()
+    camps = store.list()
+    camp = None
+    if campaign_id:
+        for c in camps:
+            if c.id == campaign_id:
+                camp = c
+                break
+    elif camps:
+        camp = camps[0]
+    if not camp:
+        return {"status": "no_campaign",
+                "error": "No campaign found. Create one first."}
+
+    geos = list(camp.geo_allowlist or []) or ["US"]
+    devs = list(camp.device_allowlist or []) or ["mobile", "desktop"]
+    country = _rnd.choice(geos).upper()
+    device = _rnd.choice(devs).lower()
+    cid = str(camp.id)
+
+    # Fire immediately: due_epoch = now + 1 s
+    due = _time.time() + 1.0
+    job = new_job(cid, due, country=country, device_type=device)
+    JobQueue().enqueue(job)
+
+    # Auto-start pool if not running so chef doesn't have to click Start
+    # separately for one-off test sessions.
+    global _pool_task
+    auto_started = False
+    if not _pool_task or _pool_task.done():
+        try:
+            from ghosttraffic.scheduler.pool import WorkerPool
+            pool = WorkerPool(concurrency=1, headless=False)
+            _pool_task = asyncio.create_task(pool.run())
+            auto_started = True
+        except Exception as e:
+            _log.warning("auto-start pool for run_once failed: %r", e)
+
+    try:
+        from ghosttraffic.obs.debug import activity as _act
+        _act("scheduler.run_once", campaign_id=cid,
+              country=country, device=device, job_id=job.id)
+    except Exception:
+        pass
+
+    return {
+        "status": "queued",
+        "job_id": job.id,
+        "campaign_id": cid,
+        "country": country,
+        "device": device,
+        "pool_auto_started": auto_started,
     }
 
 
@@ -640,7 +715,7 @@ def debug_system() -> dict:
                          "DATABASE_URL", "REDIS_URL",
                          "PLAYWRIGHT_BROWSERS_PATH"}]
     return {
-        "version": "0.12.164",
+        "version": "0.12.165",
         "python": sys.version.split()[0],
         "platform": platform.platform(),
         "user": getpass.getuser(),
@@ -809,7 +884,7 @@ def stealth_status() -> dict:
     else:
         verdict = f"incomplete — {req_total - req_active} required layers inactive"
     return {
-        "version": "0.12.164",
+        "version": "0.12.165",
         "layers": all_layers,
         "required_active": req_active,
         "required_total": req_total,

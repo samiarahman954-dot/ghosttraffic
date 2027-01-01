@@ -77,6 +77,9 @@ export const api = {
             { method: 'POST' }),
   schedStop: () => j<any>('/scheduler/stop', { method: 'POST' }),
   schedPreflight: () => j<any>('/scheduler/preflight'),
+  schedRunOnce: (campaign_id?: string) =>
+    j<any>(`/scheduler/run-once${campaign_id ? '?campaign_id=' + encodeURIComponent(campaign_id) : ''}`,
+            { method: 'POST' }),
   flowVerify: () => j<any>('/flow/verify'),
   flowRecent: (limit = 10) => j<any>(`/flow/recent-sessions?limit=${limit}`),
   testProxy: (provider: string, country = 'US') =>

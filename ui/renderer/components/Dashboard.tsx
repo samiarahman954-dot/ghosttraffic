@@ -47,7 +47,7 @@ export function Dashboard() {
   // during the 1-5s preflight+init / shutdown windows. Perception fix —
   // the underlying timing is intentional (preflight protects, shutdown
   // drains Chromium cleanly), but chef shouldn't see a 'dead' button.
-  const [schedBusy, setSchedBusy] = useState<'starting' | 'stopping' | null>(null);
+  const [schedBusy, setSchedBusy] = useState<'starting' | 'stopping' | 'run_once' | null>(null);
 
   async function refresh() {
     const s = await runAction(push, 'Load stats',
@@ -184,6 +184,27 @@ export function Dashboard() {
               {schedBusy === 'stopping' ? 'Stopping…' : 'Stop'}
             </button>
           )}
+          <button
+            className="btn btn-secondary text-sm"
+            title="v0.12.165 — Fire ONE session immediately. For Sentinel/Adsterra verification. Click 5-10 times in a row for back-to-back test sessions."
+            disabled={schedBusy !== null}
+            onClick={async () => {
+              setSchedBusy('run_once');
+              try {
+                const r = await runAction(push, 'Run 1 test session',
+                                           () => api.schedRunOnce());
+                if (r?.status === 'queued') {
+                  push('info', `Test session queued: job ${r.job_id?.slice(0, 8)} `
+                    + `(${r.country}/${r.device})${r.pool_auto_started ? ' — pool auto-started' : ''}`);
+                } else if (r?.status === 'no_campaign') {
+                  push('error', 'No active campaign — create one first');
+                }
+              } finally {
+                setSchedBusy(null);
+              }
+            }}>
+            {schedBusy === 'run_once' ? 'Queuing…' : 'Run 1 Test Now'}
+          </button>
           <label className="flex items-center gap-1 text-xs text-slate-400"
             title={TIP.headless}>
             <input type="checkbox" checked={headless}
