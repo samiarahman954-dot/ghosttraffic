@@ -38,14 +38,22 @@ DEFAULT_GEO_WEIGHTS: dict[str, float] = {
     # Total: 1.00
 }
 DEFAULT_MOBILE_BROWSERS: dict[str, float] = {
-    # v0.12.121 — chef target (of 100 total profiles):
-    #   80 iOS Safari, 10 Android Chrome, 5 Samsung/other, 5 Desktop
-    # Within the 95% mobile share, that means:
-    #   iOS 80/95 = 0.842, Android 10/95 = 0.105, Other 5/95 = 0.053
-    "safari_ios": 0.842, "chrome_android": 0.105, "samsung_internet": 0.053,
+    # v0.12.171 — Safari iOS REMOVED. Sentinel 2027-01-01 report
+    # showed every Safari profile as Bot 100 ("Browser engine does
+    # not match the claimed browser or version +50"). We serve
+    # Chromium, but Safari has a WebKit engine with different CSS
+    # prefixes, JS features (window.safari, ApplePay APIs), and
+    # navigator properties that Chromium cannot credibly fake.
+    # Chromium-only mobile profiles (Chrome Android + Samsung
+    # Internet, both Chromium-based) pass Sentinel's engine check.
+    "chrome_android": 0.85, "samsung_internet": 0.15,
 }
 DEFAULT_DESKTOP_BROWSERS: dict[str, float] = {
-    "chrome": 0.70, "safari": 0.15, "edge": 0.10, "firefox": 0.05,
+    # v0.12.171 — Safari macOS also removed for the same reason.
+    # Firefox removed too (Gecko engine vs Chromium — same issue).
+    # Edge (Chromium-based) kept. All three remaining are Chromium
+    # engines, which is what we actually serve.
+    "chrome": 0.85, "edge": 0.15,
 }
 
 # v0.12.112 — Chef requested mostly mobile (iOS/Android), few desktop.

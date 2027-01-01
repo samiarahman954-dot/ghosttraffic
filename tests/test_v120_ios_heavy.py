@@ -37,44 +37,36 @@ def test_env_override_still_works(monkeypatch):
     assert abs(g.mobile_share - 0.75) < 0.01
 
 
-def test_mobile_browsers_ios_majority():
-    """v0.12.121 — Chef target: iOS 80% / Android 10% / Other 5% / Desktop 5%.
-    Within 95% mobile pool: iOS=0.842, Android=0.105, Other=0.053."""
+def test_mobile_browsers_chromium_only_v171():
+    """v0.12.171 — Safari/iOS removed. Mobile is Chrome Android +
+    Samsung Internet (both Chromium-based)."""
     import importlib
     import ghosttraffic.config as cfg
     importlib.reload(cfg)
     mb = cfg.DEFAULT_MOBILE_BROWSERS
-    # iOS dominant
-    assert mb["safari_ios"] >= 0.80, f"iOS={mb['safari_ios']} too low"
-    # Android much smaller
-    assert mb["chrome_android"] <= 0.15, \
-        f"Android={mb['chrome_android']} too high"
-    # Samsung/other small
-    assert mb["samsung_internet"] <= 0.10
-    # iOS still > Android
-    assert mb["safari_ios"] > mb["chrome_android"] * 5
+    assert "safari_ios" not in mb, "Safari iOS must NOT be a mobile default"
+    assert mb["chrome_android"] >= 0.70, \
+        f"Chrome Android must dominate mobile, got {mb['chrome_android']}"
+    assert mb["samsung_internet"] > 0
 
 
-def test_chef_target_ratios_overall():
-    """Verify overall distribution matches chef's 80/10/5/5 target."""
+def test_chef_device_type_ratios_v171():
+    """v0.12.171 — the 95/5 mobile/desktop split stays; the within-
+    mobile split is now Chromium-only."""
     import importlib
     import ghosttraffic.config as cfg
     importlib.reload(cfg)
     g = cfg.GeneratorCfg()
     mb = cfg.DEFAULT_MOBILE_BROWSERS
-    # Overall iOS% = mobile_share * safari_ios
-    ios_overall = g.mobile_share * mb["safari_ios"]
-    android_overall = g.mobile_share * mb["chrome_android"]
-    other_overall = g.mobile_share * mb["samsung_internet"]
+    chrome_android_overall = g.mobile_share * mb["chrome_android"]
+    samsung_overall = g.mobile_share * mb.get("samsung_internet", 0)
     desktop_overall = g.desktop_share
-    # Chef targets (±2% tolerance for rounding)
-    assert abs(ios_overall - 0.80) < 0.02, f"iOS overall={ios_overall:.3f}"
-    assert abs(android_overall - 0.10) < 0.02, \
-        f"Android overall={android_overall:.3f}"
-    assert abs(other_overall - 0.05) < 0.02, \
-        f"Other overall={other_overall:.3f}"
-    assert abs(desktop_overall - 0.05) < 0.02, \
-        f"Desktop overall={desktop_overall:.3f}"
+    # Chrome Android is the bulk of mobile (>65% of all sessions)
+    assert chrome_android_overall > 0.65
+    # Samsung stays small
+    assert samsung_overall < 0.20
+    # Desktop stays 5%
+    assert abs(desktop_overall - 0.05) < 0.02
 
 
 def test_mobile_weights_sum_to_1():
@@ -86,7 +78,9 @@ def test_mobile_weights_sum_to_1():
 
 
 def test_samsung_still_small():
+    """Still small, but with safari_ios removed, samsung's share of
+    mobile went up. Cap at 20% so chrome_android stays dominant."""
     import importlib
     import ghosttraffic.config as cfg
     importlib.reload(cfg)
-    assert cfg.DEFAULT_MOBILE_BROWSERS["samsung_internet"] <= 0.10
+    assert cfg.DEFAULT_MOBILE_BROWSERS["samsung_internet"] <= 0.20

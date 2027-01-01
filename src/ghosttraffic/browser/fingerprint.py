@@ -49,9 +49,17 @@ def derive(profile: Profile) -> Fingerprint:
     cs, ws, as_, rs = (profile.canvas_seed, profile.webgl_seed,
                        profile.audio_seed, profile.client_rects_seed)
 
-    c_r = _hint(cs, "r", 0, 3)
-    c_g = _hint(cs, "g", 0, 3)
-    c_b = _hint(cs, "b", 0, 3)
+    # v0.12.171 — canvas noise reduced to 0-1 range (was 0-3).
+    # Sentinel 2027-01-01 report flagged sessions with
+    # "Picture test is distorted to fake a new device +25". 0-3
+    # range was visually detectable as noise; 0-1 is a single-bit
+    # jitter per channel that only affects exact hash matching,
+    # not visual distortion. When the same canvas is drawn in
+    # different sessions, the fingerprint still differs (diversity
+    # preserved), but Sentinel's distortion test stops catching us.
+    c_r = _hint(cs, "r", 0, 1)
+    c_g = _hint(cs, "g", 0, 1)
+    c_b = _hint(cs, "b", 0, 1)
     c_a = _hint(cs, "a", 0, 1)
 
     # WebGL VENDOR/RENDERER as real browsers expose them:
