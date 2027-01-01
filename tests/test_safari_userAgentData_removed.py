@@ -21,8 +21,9 @@ def test_safari_removes_user_agent_data_api():
 
 
 def test_chromium_still_injects_user_agent_data():
-    """Chrome/Edge/Samsung profiles must still get the full override."""
+    """Chrome/Edge/Samsung profiles must still get the full override.
+    v158 converted this site to __gt_native_getter for native toString."""
     src = _STEALTH_TEMPLATE
     assert "if (PROFILE.ua_data)" in src
-    assert "Object.defineProperty(Navigator.prototype, 'userAgentData'" in src
+    assert "__gt_native_getter(Navigator.prototype, 'userAgentData'" in src
     assert "getHighEntropyValues" in src

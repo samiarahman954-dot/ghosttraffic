@@ -26,6 +26,81 @@ _STEALTH_TEMPLATE = r"""
   const FP = %FP%;
   const PROFILE = %PROFILE%;
 
+  // ---- BOOTSTRAP: Function.prototype.toString native-masking ---------------
+  // v0.12.158 — MUST run first. Every Navigator.prototype getter we
+  // define below leaks via Object.getOwnPropertyDescriptor(...).get
+  // .toString(). Real Chrome returns "function get X() { [native
+  // code] }". Arrow getters leak "() => X" — instant tamper flag.
+  // Hoist __gt_mark_native + __gt_native_getter setup here so every
+  // subsequent override uses properly-named native-masked getters.
+  try {
+    const nativeFnStr = Function.prototype.toString;
+    const NATIVE_MARK = Symbol.for('__gt_native_shim__');
+    window.__gt_native_mark = NATIVE_MARK;
+    const patched = new Proxy(nativeFnStr, {
+      apply(target, thisArg, args) {
+        try {
+          if (thisArg && thisArg[NATIVE_MARK]) {
+            const name = thisArg.name || '';
+            return `function ${name}() { [native code] }`;
+          }
+        } catch(e){}
+        const r = Reflect.apply(target, thisArg, args);
+        return (r || '').replace(
+          /\n\/\/# sourceURL=__playwright_evaluation_script__.*$/m, ''
+        );
+      },
+    });
+    Function.prototype.toString = patched;
+    window.__gt_mark_native = function(fn, name) {
+      try {
+        Object.defineProperty(fn, NATIVE_MARK, {
+          value: true, enumerable: false,
+        });
+        if (name && !fn.name) {
+          Object.defineProperty(fn, 'name', { value: name, configurable: true });
+        }
+      } catch(e){}
+      return fn;
+    };
+    // Convert arrow-style `get: () => X` to properly-named native
+    // getters. Usage:
+    //   __gt_native_getter(Navigator.prototype, 'platform', () => platform)
+    window.__gt_native_getter = function(proto, prop, valueFn) {
+      try {
+        const getter = function() { return valueFn.call(this); };
+        try {
+          Object.defineProperty(getter, 'name', {
+            value: 'get ' + prop, configurable: true,
+          });
+        } catch(e){}
+        window.__gt_mark_native(getter, 'get ' + prop);
+        Object.defineProperty(proto, prop, {
+          get: getter,
+          configurable: true,
+          enumerable: true,
+        });
+      } catch(e){}
+    };
+    // Same for setters.
+    window.__gt_native_setter = function(proto, prop, getFn, setFn) {
+      try {
+        const getter = function() { return getFn.call(this); };
+        const setter = function(v) { setFn.call(this, v); };
+        try {
+          Object.defineProperty(getter, 'name', { value: 'get ' + prop, configurable: true });
+          Object.defineProperty(setter, 'name', { value: 'set ' + prop, configurable: true });
+        } catch(e){}
+        window.__gt_mark_native(getter, 'get ' + prop);
+        window.__gt_mark_native(setter, 'set ' + prop);
+        Object.defineProperty(proto, prop, {
+          get: getter, set: setter,
+          configurable: true, enumerable: true,
+        });
+      } catch(e){}
+    };
+  } catch(e){}
+
   // ---- navigator.vendor / platform / productSub (per browser family) ------
   // Chromium's native defaults are "Google Inc." vendor, "Linux x86_64"
   // platform, "20030107" productSub. For Safari/iOS/Firefox profiles,
@@ -40,12 +115,8 @@ _STEALTH_TEMPLATE = r"""
       vendor = '';
       productSub = '20100101';
     }
-    Object.defineProperty(Navigator.prototype, 'vendor', {
-      get: () => vendor, configurable: true,
-    });
-    Object.defineProperty(Navigator.prototype, 'productSub', {
-      get: () => productSub, configurable: true,
-    });
+    window.__gt_native_getter(Navigator.prototype, 'vendor', function() { return vendor; });
+    window.__gt_native_getter(Navigator.prototype, 'productSub', function() { return productSub; });
 
     // navigator.platform — explicit per OS so iOS/Android don't leak the
     // host OS the Chromium engine runs on.
@@ -63,9 +134,7 @@ _STEALTH_TEMPLATE = r"""
     } else {
       platform = 'Win32';
     }
-    Object.defineProperty(Navigator.prototype, 'platform', {
-      get: () => platform, configurable: true,
-    });
+    window.__gt_native_getter(Navigator.prototype, 'platform', function() { return platform; });
   } catch(e){}
 
   // ---- performance.memory (Chromium-only API + v0.12.69 drift) ----------
@@ -80,9 +149,7 @@ _STEALTH_TEMPLATE = r"""
     if (br1 === 'safari' || br1 === 'safari_ios' || br1 === 'firefox') {
       try { delete window.performance.memory; } catch(e){}
       try {
-        Object.defineProperty(Performance.prototype, 'memory', {
-          get: () => undefined, configurable: true,
-        });
+        window.__gt_native_getter(Performance.prototype, 'memory', function() { return undefined; });
       } catch(e){}
     } else {
       // Chrome: install a drifting memory getter.
@@ -107,9 +174,7 @@ _STEALTH_TEMPLATE = r"""
         };
       };
       try {
-        Object.defineProperty(Performance.prototype, 'memory', {
-          get: _gtMemGet, configurable: true,
-        });
+        window.__gt_native_getter(Performance.prototype, 'memory', _gtMemGet);
       } catch(e){}
     }
   } catch(e){}
@@ -121,15 +186,11 @@ _STEALTH_TEMPLATE = r"""
     const br2 = PROFILE.browser;
     if (br2 === 'safari_ios') {
       try {
-        Object.defineProperty(window, 'Notification', {
-          get: () => undefined, configurable: true,
-        });
+        window.__gt_native_getter(window, 'Notification', function() { return undefined; });
       } catch(e){}
       try { delete navigator.gpu; } catch(e){}
       try {
-        Object.defineProperty(Navigator.prototype, 'gpu', {
-          get: () => undefined, configurable: true,
-        });
+        window.__gt_native_getter(Navigator.prototype, 'gpu', function() { return undefined; });
       } catch(e){}
     }
     // pdfViewerEnabled: true for desktop Chrome/Firefox/Safari, false
@@ -146,9 +207,7 @@ _STEALTH_TEMPLATE = r"""
     );
     const pdfEnabled = !isMobileEnforced;
     try {
-      Object.defineProperty(Navigator.prototype, 'pdfViewerEnabled', {
-        get: () => pdfEnabled, configurable: true,
-      });
+      window.__gt_native_getter(Navigator.prototype, 'pdfViewerEnabled', function() { return pdfEnabled; });
     } catch(e){}
   } catch(e){}
 
@@ -167,16 +226,12 @@ _STEALTH_TEMPLATE = r"""
       for (const prop of nonChromeProps) {
         try { delete navigator[prop]; } catch(e){}
         try {
-          Object.defineProperty(Navigator.prototype, prop, {
-            get: () => undefined, configurable: true,
-          });
+          window.__gt_native_getter(Navigator.prototype, prop, function() { return undefined; });
         } catch(e){}
       }
       // Scheduler API (Chrome 94+)
       try {
-        Object.defineProperty(Navigator.prototype, 'scheduling', {
-          get: () => undefined, configurable: true,
-        });
+        window.__gt_native_getter(Navigator.prototype, 'scheduling', function() { return undefined; });
       } catch(e){}
       // BarcodeDetector (Chrome)
       try {
@@ -239,12 +294,8 @@ _STEALTH_TEMPLATE = r"""
       const _gtSideW = PROFILE.is_mobile
         ? 0
         : [0, 0, 0, 15, 17][(_gtSeed >> 7) % 5];
-      Object.defineProperty(window, 'outerWidth', {
-        get: () => window.innerWidth + _gtSideW, configurable: true,
-      });
-      Object.defineProperty(window, 'outerHeight', {
-        get: () => window.innerHeight + _gtChromeH, configurable: true,
-      });
+      window.__gt_native_getter(window, 'outerWidth', function() { return window.innerWidth + _gtSideW; });
+      window.__gt_native_getter(window, 'outerHeight', function() { return window.innerHeight + _gtChromeH; });
     }
   } catch(e){}
 
@@ -258,15 +309,11 @@ _STEALTH_TEMPLATE = r"""
     if (br0 === 'safari' || br0 === 'safari_ios' || br0 === 'firefox') {
       try { delete window.chrome; } catch(e){}
       try {
-        Object.defineProperty(window, 'chrome', {
-          get: () => undefined, configurable: true,
-        });
+        window.__gt_native_getter(window, 'chrome', function() { return undefined; });
       } catch(e){}
       try { delete Navigator.prototype.connection; } catch(e){}
       try {
-        Object.defineProperty(Navigator.prototype, 'connection', {
-          get: () => undefined, configurable: true,
-        });
+        window.__gt_native_getter(Navigator.prototype, 'connection', function() { return undefined; });
       } catch(e){}
     }
   } catch(e){}
@@ -333,72 +380,18 @@ _STEALTH_TEMPLATE = r"""
     }
   } catch(e){}
 
-  // ---- Prevent sourceURL=__playwright_evaluation_script__ tell -------
-  // Playwright tags every eval'd script with a sourceURL comment.
-  // Detectors read this via Function.prototype.toString polling.
-  // v0.12.74 — proper "[native code]" masking for our shims. Each
-  // shim we install (cookieStore, wakeLock, CloseWatcher etc.) has
-  // visible JS source via .toString(). Anti-bot scripts walk through
-  // every potentially-shimmed API and check toString; any JS source =
-  // instant "this is a spoofed function" signal. We mark all our
-  // shim functions with a hidden symbol and return "[native code]"
-  // string for them.
-  try {
-    const nativeFnStr = Function.prototype.toString;
-    // Share a non-enumerable Symbol so later shims can mark themselves
-    const NATIVE_MARK = Symbol.for('__gt_native_shim__');
-    window.__gt_native_mark = NATIVE_MARK;
-    const patched = new Proxy(nativeFnStr, {
-      apply(target, thisArg, args) {
-        try {
-          // Marked shim → fake native string
-          if (thisArg && thisArg[NATIVE_MARK]) {
-            const name = thisArg.name || '';
-            return `function ${name}() { [native code] }`;
-          }
-        } catch(e){}
-        const r = Reflect.apply(target, thisArg, args);
-        return (r || '').replace(
-          /\n\/\/# sourceURL=__playwright_evaluation_script__.*$/m, ''
-        );
-      },
-    });
-    Function.prototype.toString = patched;
-    // Helper used throughout shims to mark themselves native.
-    window.__gt_mark_native = function(fn, name) {
-      try {
-        Object.defineProperty(fn, NATIVE_MARK, {
-          value: true, enumerable: false,
-        });
-        if (name && !fn.name) {
-          Object.defineProperty(fn, 'name', {
-            value: name, configurable: true,
-          });
-        }
-      } catch(e){}
-      return fn;
-    };
-    // Auto-mark common shim-container objects inserted after this point.
-    // Any method on cookieStore / credentials / etc. defined with a
-    // plain function literal would otherwise leak. We walk a short
-    // allowlist at end of stealth init (see "mark shims" block below).
-  } catch(e){}
+  // v0.12.158 — native-masking bootstrap moved to TOP of IIFE.
+  // Old duplicate block at this location removed.
 
   // ---- languages ----------------------------------------------------------
   try {
-    Object.defineProperty(Navigator.prototype, 'languages', {
-      get: () => PROFILE.languages, configurable: true,
-    });
-    Object.defineProperty(Navigator.prototype, 'language', {
-      get: () => PROFILE.languages[0], configurable: true,
-    });
+    window.__gt_native_getter(Navigator.prototype, 'languages', function() { return PROFILE.languages; });
+    window.__gt_native_getter(Navigator.prototype, 'language', function() { return PROFILE.languages[0]; });
   } catch(e){}
 
   // ---- hardware -----------------------------------------------------------
   try {
-    Object.defineProperty(Navigator.prototype, 'hardwareConcurrency', {
-      get: () => FP.hardware_concurrency, configurable: true,
-    });
+    window.__gt_native_getter(Navigator.prototype, 'hardwareConcurrency', function() { return FP.hardware_concurrency; });
     // v0.12.69 — snap deviceMemory to Chrome's actual reported
     // buckets [0.25, 0.5, 1, 2, 4, 8]. Chrome never reports 16 or
     // 12 directly — it caps at 8. Our generator sometimes stored
@@ -417,9 +410,7 @@ _STEALTH_TEMPLATE = r"""
       }
       return best;
     })();
-    Object.defineProperty(Navigator.prototype, 'deviceMemory', {
-      get: () => _gtMemReported, configurable: true,
-    });
+    window.__gt_native_getter(Navigator.prototype, 'deviceMemory', function() { return _gtMemReported; });
   } catch(e){}
 
   // ---- plugins / mime types ----------------------------------------------
@@ -429,26 +420,25 @@ _STEALTH_TEMPLATE = r"""
       description: name,
       0: { type: 'application/pdf', suffixes: 'pdf', description: name },
     }));
-    Object.defineProperty(Navigator.prototype, 'plugins', {
-      get: () => Object.assign(fakePlugins, {
+    window.__gt_native_getter(Navigator.prototype, 'plugins', function() {
+      return Object.assign(fakePlugins, {
         length: fakePlugins.length,
-        item: i => fakePlugins[i],
-        namedItem: n => fakePlugins.find(p => p.name === n) || null,
-        refresh: () => undefined,
+        item: window.__gt_mark_native(function item(i) { return fakePlugins[i]; }, 'item'),
+        namedItem: window.__gt_mark_native(function namedItem(n) { return fakePlugins.find(p => p.name === n) || null; }, 'namedItem'),
+        refresh: window.__gt_mark_native(function refresh() { return undefined; }, 'refresh'),
         [Symbol.iterator]: Array.prototype[Symbol.iterator],
-      }),
-      configurable: true,
+      });
     });
-    Object.defineProperty(Navigator.prototype, 'mimeTypes', {
-      get: () => {
-        const mt = FP.plugins.length
-          ? [{ type: 'application/pdf', suffixes: 'pdf',
-               description: '', enabledPlugin: fakePlugins[0] }]
-          : [];
-        return Object.assign(mt, { length: mt.length,
-          item: i => mt[i], namedItem: () => null });
-      },
-      configurable: true,
+    window.__gt_native_getter(Navigator.prototype, 'mimeTypes', function() {
+      const mt = FP.plugins.length
+        ? [{ type: 'application/pdf', suffixes: 'pdf',
+             description: '', enabledPlugin: fakePlugins[0] }]
+        : [];
+      return Object.assign(mt, {
+        length: mt.length,
+        item: window.__gt_mark_native(function item(i) { return mt[i]; }, 'item'),
+        namedItem: window.__gt_mark_native(function namedItem() { return null; }, 'namedItem'),
+      });
     });
   } catch(e){}
 
@@ -485,9 +475,7 @@ _STEALTH_TEMPLATE = r"""
   try {
     if (!PROFILE.ua_data) {
       try {
-        Object.defineProperty(Navigator.prototype, 'userAgentData', {
-          get: () => undefined, configurable: true,
-        });
+        window.__gt_native_getter(Navigator.prototype, 'userAgentData', function() { return undefined; });
       } catch(e){}
       try { delete Navigator.prototype.userAgentData; } catch(e){}
       try { delete navigator.userAgentData; } catch(e){}
@@ -522,9 +510,7 @@ _STEALTH_TEMPLATE = r"""
         toJSON: () => ({ brands: data.brands, mobile: data.mobile,
                           platform: data.platform }),
       };
-      Object.defineProperty(Navigator.prototype, 'userAgentData', {
-        get: () => uaData, configurable: true,
-      });
+      window.__gt_native_getter(Navigator.prototype, 'userAgentData', function() { return uaData; });
     }
   } catch(e){}
 
@@ -987,9 +973,7 @@ _STEALTH_TEMPLATE = r"""
           return ['name', 'email', 'tel'];
         },
       };
-      Object.defineProperty(Navigator.prototype, 'contacts', {
-        get: () => _cp, configurable: true,
-      });
+      window.__gt_native_getter(Navigator.prototype, 'contacts', function() { return _cp; });
     }
   } catch(e){}
 
@@ -1357,9 +1341,7 @@ _STEALTH_TEMPLATE = r"""
         addEventListener: () => {}, removeEventListener: () => {},
         ongeometrychange: null,
       };
-      Object.defineProperty(Navigator.prototype, 'virtualKeyboard', {
-        get: () => _vk, configurable: true,
-      });
+      window.__gt_native_getter(Navigator.prototype, 'virtualKeyboard', function() { return _vk; });
     }
   } catch(e){}
 
@@ -1374,9 +1356,7 @@ _STEALTH_TEMPLATE = r"""
         },
         async query() { return { held: [], pending: [] }; },
       };
-      Object.defineProperty(Navigator.prototype, 'locks', {
-        get: () => _lk, configurable: true,
-      });
+      window.__gt_native_getter(Navigator.prototype, 'locks', function() { return _lk; });
     }
   } catch(e){}
 
@@ -1659,9 +1639,7 @@ _STEALTH_TEMPLATE = r"""
         async create(opts) { return null; },
         async preventSilentAccess() { return undefined; },
       };
-      Object.defineProperty(Navigator.prototype, 'credentials', {
-        get: () => _cm, configurable: true,
-      });
+      window.__gt_native_getter(Navigator.prototype, 'credentials', function() { return _cm; });
     }
   } catch(e){}
 
@@ -1765,8 +1743,10 @@ _STEALTH_TEMPLATE = r"""
   try {
     if (!navigator.getInstalledRelatedApps
         && PROFILE.browser.includes('chrome')) {
+      const _getInstalledRelatedApps = async function getInstalledRelatedApps() { return []; };
+      window.__gt_mark_native(_getInstalledRelatedApps, 'getInstalledRelatedApps');
       Object.defineProperty(Navigator.prototype, 'getInstalledRelatedApps', {
-        value: async function() { return []; },
+        value: _getInstalledRelatedApps,
         configurable: true, writable: true,
       });
     }
@@ -1776,12 +1756,16 @@ _STEALTH_TEMPLATE = r"""
   try {
     if (!navigator.setAppBadge
         && PROFILE.browser.includes('chrome')) {
+      const _setAppBadge = async function setAppBadge(n) { return undefined; };
+      const _clearAppBadge = async function clearAppBadge() { return undefined; };
+      window.__gt_mark_native(_setAppBadge, 'setAppBadge');
+      window.__gt_mark_native(_clearAppBadge, 'clearAppBadge');
       Object.defineProperty(Navigator.prototype, 'setAppBadge', {
-        value: async function(n) { return undefined; },
+        value: _setAppBadge,
         configurable: true, writable: true,
       });
       Object.defineProperty(Navigator.prototype, 'clearAppBadge', {
-        value: async function() { return undefined; },
+        value: _clearAppBadge,
         configurable: true, writable: true,
       });
     }
@@ -1800,9 +1784,7 @@ _STEALTH_TEMPLATE = r"""
           };
         },
       };
-      Object.defineProperty(Navigator.prototype, 'wakeLock', {
-        get: () => _wl, configurable: true,
-      });
+      window.__gt_native_getter(Navigator.prototype, 'wakeLock', function() { return _wl; });
     }
   } catch(e){}
 
@@ -1843,9 +1825,7 @@ _STEALTH_TEMPLATE = r"""
         unlock() { return undefined; },
         addEventListener: () => {}, removeEventListener: () => {},
       };
-      Object.defineProperty(Navigator.prototype, 'keyboard', {
-        get: () => _kb, configurable: true,
-      });
+      window.__gt_native_getter(Navigator.prototype, 'keyboard', function() { return _kb; });
     }
   } catch(e){}
 
@@ -2098,18 +2078,17 @@ _STEALTH_TEMPLATE = r"""
     const _isMobileProfile = !!PROFILE.is_mobile;
     if (navigator.vibrate) {
       const _origVibrate = navigator.vibrate.bind(navigator);
+      const _vibrate = function vibrate(pattern) {
+        if (!_isMobileProfile) return false;
+        if (pattern === 0 || (Array.isArray(pattern) && !pattern.length))
+          return true;
+        try { _origVibrate(pattern); } catch(e){}
+        return true;
+      };
+      window.__gt_mark_native(_vibrate, 'vibrate');
       Object.defineProperty(Navigator.prototype, 'vibrate', {
         configurable: true,
-        value: function(pattern) {
-          // Mobile profile: pretend haptics work, return true for any
-          // valid pattern. Desktop profile: always return false, as
-          // real Chrome desktop does.
-          if (!_isMobileProfile) return false;
-          if (pattern === 0 || (Array.isArray(pattern) && !pattern.length))
-            return true;
-          try { _origVibrate(pattern); } catch(e){}
-          return true;
-        },
+        value: _vibrate,
       });
     }
   } catch(e){}
@@ -2198,9 +2177,7 @@ _STEALTH_TEMPLATE = r"""
                    rtt: FP.connection_rtt, saveData: false,
                    type: PROFILE.is_mobile ? 'cellular' : 'wifi',
                    addEventListener: () => {}, removeEventListener: () => {} };
-    Object.defineProperty(Navigator.prototype, 'connection', {
-      get: () => conn, configurable: true,
-    });
+    window.__gt_native_getter(Navigator.prototype, 'connection', function() { return conn; });
   } catch(e){}
 
   // ---- Intl.DateTimeFormat timezone --------------------------------------
@@ -2273,9 +2250,7 @@ _STEALTH_TEMPLATE = r"""
     } else {
       _tp = 0;  // desktop always 0
     }
-    Object.defineProperty(Navigator.prototype, 'maxTouchPoints', {
-      get: () => _tp, configurable: true,
-    });
+    window.__gt_native_getter(Navigator.prototype, 'maxTouchPoints', function() { return _tp; });
   } catch(e){}
 
   // ---- DeviceMotion / DeviceOrientation (v0.12.61) ----------------------
@@ -3037,6 +3012,66 @@ def _build_lean_init_script(profile: Profile, fp: Fingerprint) -> str:
   const _noise = {noise_json};
   const _tzOffset = {tz_offset_minutes};
   const _tzName = "{profile.timezone}";
+
+  // ---- 0. v0.12.159 — native-masking helpers (MUST be first) -------------
+  // Chef's Dec 31 21:24 session (v156 installed) still flagged
+  // "Browser properties were tampered with to hide automation +45".
+  // Root cause: full_spoof.py + hw_variance.py inject defineProperty
+  // calls with arrow-function getters. Real Chrome returns
+  // "function get X() {{ [native code] }}" from
+  // Object.getOwnPropertyDescriptor(Navigator.prototype,'X').get.toString();
+  // our arrows leaked "() => X". These helpers wrap overrides so
+  // getters appear native when inspected.
+  try {{
+    const nativeFnStr = Function.prototype.toString;
+    const NATIVE_MARK = Symbol.for('__gt_native_shim__');
+    window.__gt_native_mark = NATIVE_MARK;
+    const patched = new Proxy(nativeFnStr, {{
+      apply(target, thisArg, args) {{
+        try {{
+          if (thisArg && thisArg[NATIVE_MARK]) {{
+            const name = thisArg.name || '';
+            return `function ${{name}}() {{ [native code] }}`;
+          }}
+        }} catch(e){{}}
+        const r = Reflect.apply(target, thisArg, args);
+        return (r || '').replace(
+          /\\n\\/\\/# sourceURL=__playwright_evaluation_script__.*$/m, ''
+        );
+      }},
+    }});
+    Function.prototype.toString = patched;
+    window.__gt_mark_native = function(fn, name) {{
+      try {{
+        Object.defineProperty(fn, NATIVE_MARK, {{
+          value: true, enumerable: false,
+        }});
+        if (name && !fn.name) {{
+          Object.defineProperty(fn, 'name', {{
+            value: name, configurable: true,
+          }});
+        }}
+      }} catch(e){{}}
+      return fn;
+    }};
+    // Usage:
+    //   __gt_native_getter(Navigator.prototype, 'platform', () => 'iPhone')
+    // installs a named getter that toString-passes as native code.
+    window.__gt_native_getter = function(proto, prop, valueFn) {{
+      try {{
+        const getter = function() {{ return valueFn.call(this); }};
+        try {{
+          Object.defineProperty(getter, 'name', {{
+            value: 'get ' + prop, configurable: true,
+          }});
+        }} catch(e){{}}
+        window.__gt_mark_native(getter, 'get ' + prop);
+        Object.defineProperty(proto, prop, {{
+          get: getter, configurable: true, enumerable: true,
+        }});
+      }} catch(e){{}}
+    }};
+  }} catch(e){{}}
 
   // ---- 1. webdriver — DELETE, not override ------------------------------
   // v0.12.145 — Object.defineProperty leaves "webdriver-getter" leak.

@@ -33,8 +33,9 @@ def test_fullspoof_has_pdfviewer_override():
     body = open("src/ghosttraffic/browser/full_spoof.py",
                  encoding="utf-8").read()
     assert "Navigator.prototype, 'pdfViewerEnabled'" in body
-    # Mobile returns false
-    assert "get: () => !_isMobPDF" in body
+    # v159: mobile returns false via native_getter wrapped function
+    assert "return !_isMobPDF" in body
+    assert "__gt_native_getter(Navigator.prototype, 'pdfViewerEnabled'" in body
 
 
 def test_fullspoof_has_maxtouchpoints_override():

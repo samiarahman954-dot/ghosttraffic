@@ -21,7 +21,7 @@ const TIP: Record<string, string> = {
   target_keywords:
     'Search queries the bot types into Google/Bing/Yandex before clicking your result. Comma-separated. Example: "best vpn 2026, cheap vpn deal". 3-5 keywords give the most realistic search patterns.',
   geo_allowlist:
-    'Country codes for traffic — comma-separated ISO-2 codes. Each session comes from one of these countries (proxy IP + profile timezone + language match). Example: "US, GB, CA, DE, CH". Default covers 9 tier-1 countries: US, GB, CA, AU, DE, CH, FI, BG, DJ. Fewer countries = more concentrated IPs = higher per-country patterns. 5-9 countries is realistic for a global blog.',
+    'Country codes for traffic — comma-separated ISO-2 codes. Each session comes from one of these countries (proxy IP + profile timezone + language match). Example: "US, GB, CA, AU, CH, NO, SE, DE, NZ, DJ" — the v155+ Tier-1 default (Adsterra highest-CPM organic geos). Fewer countries = more concentrated IPs = higher per-country patterns. 5-10 countries is realistic for a global blog.',
   adsterra_placement_ids:
     'Comma-separated Adsterra placement IDs (the number next to each ad slot or smartlink in Adsterra dashboard). Guard module uses these to fetch CTR/IVT/CPM and auto-pause if anything looks fraudulent.',
   smartlink_click_probability:
@@ -57,8 +57,9 @@ export function Campaigns() {
     target_urls_pool: '',
     smartlink_selector: '', smartlink_url: '',
     target_keywords: '',
-    // v0.12.131 — default to 9 tier-1 countries matching YAML geo pool
-    geo_allowlist: 'US, GB, CA, AU, DE, CH, FI, BG, DJ',
+    // v0.12.158 — default to 10 Tier-1 countries matching v155 geo pool
+    // (NO, SE, NZ added; FI, BG dropped per Adsterra Jamie's CPM list)
+    geo_allowlist: 'US, GB, CA, AU, CH, NO, SE, DE, NZ, DJ',
     target_dwell_seconds_min: 90,
     target_dwell_seconds_max: 300, smartlink_click_probability: 0.6,
     adsterra_placement_ids: '',

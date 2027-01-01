@@ -234,15 +234,16 @@ def build_full_spoof_js(profile_id: str, os_family: str = "windows",
   const _spoof_webgl_renderer = %(renderer)s;
 
   // User-Agent spoof
+  // v0.12.159 — arrow getter leaked "() => _spoof_ua" via toString.
+  // Use __gt_native_getter so toString returns "function get userAgent()
+  // { [native code] }" matching real Chrome.
   try {
-    Object.defineProperty(Navigator.prototype, 'userAgent', {
-      get: () => _spoof_ua, configurable: true,
-    });
+    window.__gt_native_getter(Navigator.prototype, 'userAgent',
+      function() { return _spoof_ua; });
   } catch (e) {}
   try {
-    Object.defineProperty(Navigator.prototype, 'appVersion', {
-      get: () => _spoof_ua.replace('Mozilla/', ''), configurable: true,
-    });
+    window.__gt_native_getter(Navigator.prototype, 'appVersion',
+      function() { return _spoof_ua.replace('Mozilla/', ''); });
   } catch (e) {}
 
   // Sec-CH-UA via navigator.userAgentData
@@ -251,18 +252,17 @@ def build_full_spoof_js(profile_id: str, os_family: str = "windows",
   // we set or delete the property.
   try {
     if (%(is_safari)s) {
-      Object.defineProperty(Navigator.prototype, 'userAgentData', {
-        get: () => undefined, configurable: true,
-      });
+      window.__gt_native_getter(Navigator.prototype, 'userAgentData',
+        function() { return undefined; });
       try { delete Navigator.prototype.userAgentData; } catch(e){}
       try { delete navigator.userAgentData; } catch(e){}
     } else {
-      Object.defineProperty(Navigator.prototype, 'userAgentData', {
-        get: () => ({
+      window.__gt_native_getter(Navigator.prototype, 'userAgentData',
+        function() { return ({
           brands: _spoof_brands,
           mobile: _spoof_ua_data.mobile,
           platform: _spoof_ua_data.platform,
-          getHighEntropyValues: (hints) => Promise.resolve({
+          getHighEntropyValues: window.__gt_mark_native(function getHighEntropyValues(hints) { return Promise.resolve({
             brands: _spoof_brands,
             mobile: _spoof_ua_data.mobile,
             platform: _spoof_ua_data.platform,
@@ -275,15 +275,13 @@ def build_full_spoof_js(profile_id: str, os_family: str = "windows",
               brand: b.brand,
               version: (_spoof_ua.match(/Chrome\\/([\\d.]+)/)||[,''])[1]
             })),
-          }),
-          toJSON: () => ({
+          }); }, 'getHighEntropyValues'),
+          toJSON: window.__gt_mark_native(function toJSON() { return ({
             brands: _spoof_brands,
             mobile: _spoof_ua_data.mobile,
             platform: _spoof_ua_data.platform,
-          }),
-        }),
-        configurable: true,
-      });
+          }); }, 'toJSON'),
+        }); });
     }
   } catch (e) {}
 
@@ -415,16 +413,18 @@ def build_full_spoof_js(profile_id: str, os_family: str = "windows",
     const _is_safari_usb = %(is_safari)s;
     if (!_is_mobile_usb && !_is_safari_usb) {
       if (typeof navigator.usb === 'undefined') {
-        Object.defineProperty(Navigator.prototype, 'usb', {
-          get: () => ({
-            getDevices: () => Promise.resolve([]),
-            requestDevice: () => Promise.reject(
-              new DOMException('No device selected', 'NotFoundError')
-            ),
-            addEventListener: () => {},
-            removeEventListener: () => {},
-          }),
-          configurable: true,
+        window.__gt_native_getter(Navigator.prototype, 'usb', function() {
+          return ({
+            getDevices: window.__gt_mark_native(
+              function getDevices(){ return Promise.resolve([]); }, 'getDevices'),
+            requestDevice: window.__gt_mark_native(
+              function requestDevice(){ return Promise.reject(
+                new DOMException('No device selected', 'NotFoundError')); }, 'requestDevice'),
+            addEventListener: window.__gt_mark_native(
+              function addEventListener(){}, 'addEventListener'),
+            removeEventListener: window.__gt_mark_native(
+              function removeEventListener(){}, 'removeEventListener'),
+          });
         });
       }
     }
@@ -437,19 +437,21 @@ def build_full_spoof_js(profile_id: str, os_family: str = "windows",
   try {
     if (%(is_mobile)s) {
       if (typeof navigator.share === 'undefined') {
+        const _shareFn = function share(data) {
+          return Promise.reject(
+            new DOMException('Share canceled', 'AbortError')
+          );
+        };
+        window.__gt_mark_native(_shareFn, 'share');
         Object.defineProperty(Navigator.prototype, 'share', {
-          value: function share(data) {
-            return Promise.reject(
-              new DOMException('Share canceled', 'AbortError')
-            );
-          },
-          writable: true, configurable: true,
+          value: _shareFn, writable: true, configurable: true,
         });
       }
       if (typeof navigator.canShare === 'undefined') {
+        const _canShareFn = function canShare(data) { return true; };
+        window.__gt_mark_native(_canShareFn, 'canShare');
         Object.defineProperty(Navigator.prototype, 'canShare', {
-          value: function canShare(data) { return true; },
-          writable: true, configurable: true,
+          value: _canShareFn, writable: true, configurable: true,
         });
       }
     }
@@ -583,9 +585,8 @@ def build_full_spoof_js(profile_id: str, os_family: str = "windows",
     else if (_ps === 'macOS') _plat = 'MacIntel';
     else if (_ps === 'Android') _plat = 'Linux armv8l';
     else if (_ps === 'Linux') _plat = 'Linux x86_64';
-    Object.defineProperty(Navigator.prototype, 'platform', {
-      get: () => _plat, configurable: true,
-    });
+    window.__gt_native_getter(Navigator.prototype, 'platform',
+      function() { return _plat; });
   } catch (e) {}
 
   // v0.12.137 — navigator.pdfViewerEnabled false on mobile. Chef's
@@ -593,9 +594,8 @@ def build_full_spoof_js(profile_id: str, os_family: str = "windows",
   // Real iOS Safari: false. Real Android Chrome: false. Desktop: true.
   try {
     const _isMobPDF = %(is_mobile)s;
-    Object.defineProperty(Navigator.prototype, 'pdfViewerEnabled', {
-      get: () => !_isMobPDF, configurable: true,
-    });
+    window.__gt_native_getter(Navigator.prototype, 'pdfViewerEnabled',
+      function() { return !_isMobPDF; });
   } catch (e) {}
 
   // v0.12.137 — navigator.maxTouchPoints per device_type. Chef's CSV
@@ -619,9 +619,8 @@ def build_full_spoof_js(profile_id: str, os_family: str = "windows",
         _tp = 5;
       }
     }
-    Object.defineProperty(Navigator.prototype, 'maxTouchPoints', {
-      get: () => _tp, configurable: true,
-    });
+    window.__gt_native_getter(Navigator.prototype, 'maxTouchPoints',
+      function() { return _tp; });
   } catch (e) {}
 """ % {
         "ua": json.dumps(chrome_ua),

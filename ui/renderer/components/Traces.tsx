@@ -24,6 +24,7 @@ export function Traces() {
   const [artifacts, setArtifacts] = useState<string[]>([]);
   const [cohorts, setCohorts] = useState<any[]>([]);
   const [filter, setFilter] = useState('');
+  const [onlyErrors, setOnlyErrors] = useState(false);
 
   async function refresh() {
     const r = await runAction(push, 'Load traces',
@@ -44,10 +45,17 @@ export function Traces() {
     } catch (_) { setArtifacts([]); }
   }
 
-  const filtered = filter
-    ? items.filter(r => (r.campaign + r.entry + (r.keyword || '')
-                          + r.outcome).toLowerCase().includes(filter.toLowerCase()))
-    : items;
+  // v0.12.160 — chef can't see error reasons inline. Add error filter
+  // toggle + show error snippet right in the row.
+  const filtered = items.filter(r => {
+    if (onlyErrors && r.outcome === 'success') return false;
+    if (filter && !(r.campaign + (r.entry || '') + (r.keyword || '')
+                    + r.outcome + (r.error || '')).toLowerCase()
+                  .includes(filter.toLowerCase())) return false;
+    return true;
+  });
+
+  const errorCount = items.filter(r => r.outcome !== 'success').length;
 
   return (
     <div className="space-y-6">
@@ -56,9 +64,14 @@ export function Traces() {
           Session traces
           <span className="text-xs text-slate-500 ml-3">hover any column for help</span>
         </h1>
-        <input className="input max-w-md" placeholder="filter..."
+        <input className="input max-w-md" placeholder="filter (campaign, entry, keyword, error)..."
           title={TIP.filter}
           value={filter} onChange={e => setFilter(e.target.value)} />
+        <button className={`btn-ghost ${onlyErrors ? 'text-danger ring-1 ring-danger' : ''}`}
+                onClick={() => setOnlyErrors(!onlyErrors)}
+                title="Show only failed sessions with their error reasons">
+          {onlyErrors ? `Only errors (${errorCount})` : `Show errors (${errorCount})`}
+        </button>
         <button className="btn-ghost ml-auto" onClick={refresh} title={TIP.refresh}>Refresh</button>
       </div>
 
@@ -78,23 +91,33 @@ export function Traces() {
             </thead>
             <tbody>
               {filtered.map(r => (
-                <tr key={r.id}
-                    onClick={() => openTrace(r)}
-                    className={'cursor-pointer border-t border-border '
-                      + (selected?.id === r.id ? 'bg-bg' : '')}>
-                  <td className="py-1">
-                    {r.started
-                      ? new Date(r.started).toLocaleTimeString()
-                      : '-'}
-                  </td>
-                  <td>{r.campaign}</td>
-                  <td className={r.outcome === 'success'
-                    ? 'text-accent' : 'text-danger'}>{r.outcome}</td>
-                  <td>{r.entry || '-'}</td>
-                  <td>{r.impressions}</td>
-                  <td>{r.smartlink_clicks}</td>
-                  <td>{r.dwell}</td>
-                </tr>
+                <React.Fragment key={r.id}>
+                  <tr
+                      onClick={() => openTrace(r)}
+                      className={'cursor-pointer border-t border-border '
+                        + (selected?.id === r.id ? 'bg-bg' : '')}>
+                    <td className="py-1">
+                      {r.started
+                        ? new Date(r.started).toLocaleTimeString()
+                        : '-'}
+                    </td>
+                    <td>{r.campaign}</td>
+                    <td className={r.outcome === 'success'
+                      ? 'text-accent' : 'text-danger'}>{r.outcome}</td>
+                    <td>{r.entry || '-'}</td>
+                    <td>{r.impressions}</td>
+                    <td>{r.smartlink_clicks}</td>
+                    <td>{r.dwell}</td>
+                  </tr>
+                  {r.outcome !== 'success' && r.error && (
+                    <tr onClick={() => openTrace(r)}
+                        className="cursor-pointer text-xs text-danger">
+                      <td colSpan={7} className="pb-1 pl-2 break-all">
+                        ↳ {r.error.length > 180 ? r.error.slice(0, 180) + '...' : r.error}
+                      </td>
+                    </tr>
+                  )}
+                </React.Fragment>
               ))}
             </tbody>
           </table>

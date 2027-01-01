@@ -161,16 +161,18 @@ def build_hw_override_js(profile_id: str | None,
     """
     hw = hardware_variance(profile_id, profile_ua=profile_ua,
                              os_family=os_family)
+    # v0.12.159 — use __gt_native_getter so Function.prototype.toString
+    # returns "function get X() { [native code] }" (matches real Chrome).
+    # Arrow form `get: () => N` leaked "() => %(cores)d" via toString
+    # → Traffic Sentinel "Browser properties were tampered with +45".
     return """
   try {
-    Object.defineProperty(Navigator.prototype, 'hardwareConcurrency', {
-      get: () => %(cores)d, configurable: true,
-    });
+    window.__gt_native_getter(Navigator.prototype, 'hardwareConcurrency',
+      function() { return %(cores)d; });
   } catch (e) {}
   try {
-    Object.defineProperty(Navigator.prototype, 'deviceMemory', {
-      get: () => %(mem)d, configurable: true,
-    });
+    window.__gt_native_getter(Navigator.prototype, 'deviceMemory',
+      function() { return %(mem)d; });
   } catch (e) {}
 """ % {
         "cores": hw["hardwareConcurrency"],

@@ -52,8 +52,8 @@ def test_android_chrome_profile_userAgentData_present():
     assert "if (false)" in js, (
         "Android profile must set is_safari=false"
     )
-    # Non-Safari branch sets userAgentData
-    assert "Object.defineProperty(Navigator.prototype, 'userAgentData'" in js
+    # Non-Safari branch sets userAgentData (v159 uses __gt_native_getter)
+    assert "__gt_native_getter(Navigator.prototype, 'userAgentData'" in js
 
 
 def test_ios_version_matches_safari_version():
