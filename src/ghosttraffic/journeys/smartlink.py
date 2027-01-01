@@ -20,15 +20,51 @@ async def click_smartlink(actor: Actor, *, selector: str | None,
     rng = rng or random.Random()
     actor.last_smartlink_error = None  # cleared on each call
 
-    # v0.12.166 — pause FIM during smartlink click. Smartlink opens
-    # a new tab / navigates off-target legitimately; we don't want
-    # FIM to fight it.
+    # v0.12.167 — smartlink now opens in new background tab via
+    # Ctrl+Click / window.open. Current tab stays on target. No
+    # need to pause FIM — publisher never leaves the page.
+    # (fim variable kept as None for backward compat with epilog.)
     fim = getattr(actor, "_gt_fim", None)
-    if fim is not None:
+
+    # v0.12.167 — chef order: smartlink MUST open in new background
+    # tab, never navigate current tab. Ctrl+Click (Cmd+Click on Mac)
+    # forces new background tab for any <a> element, even if it has
+    # no target="_blank". Original target tab stays fully intact.
+    async def _open_in_background(element) -> bool:
+        """Ctrl+Click the element, or fallback to window.open via JS.
+        Returns True on success."""
         try:
-            fim.expect_offsite(True)
-        except Exception:
-            pass
+            await element.scroll_into_view_if_needed(timeout=5_000)
+            await actor.page.wait_for_timeout(rng.uniform(700, 1800))
+            # Hover first for human-like behavior (v0.12.136 floor)
+            try:
+                await element.hover(timeout=1_200)
+                await actor.page.wait_for_timeout(rng.uniform(60, 200))
+            except Exception:
+                pass
+            # Ctrl+Click = open link in new background tab, current
+            # tab stays. Akamai-safe click delay (>70 ms).
+            await element.click(
+                modifiers=["ControlOrMeta"],
+                timeout=4_000,
+                delay=rng.uniform(90, 240),
+            )
+            return True
+        except Exception as e:
+            log.debug("Ctrl+Click failed: %r — falling back to window.open", e)
+            # Fallback: grab href, open via window.open (definitely
+            # new tab). Smartlink fires on load either way.
+            try:
+                href = await element.get_attribute("href")
+                if href:
+                    await actor.page.evaluate(
+                        "(u) => window.open(u, '_blank', 'noopener')",
+                        href,
+                    )
+                    return True
+            except Exception as e2:
+                log.debug("window.open fallback failed: %r", e2)
+            return False
 
     if selector:
         try:
@@ -38,18 +74,10 @@ async def click_smartlink(actor: Actor, *, selector: str | None,
                 log.info("smartlink: selector did not match any element (%s)",
                          selector)
                 return False
-            await el.scroll_into_view_if_needed(timeout=5_000)
-            await actor.page.wait_for_timeout(rng.uniform(700, 1800))
-            # Sponsor/smartlink buttons on monetized sites are a prime
-            # popad trigger — the first click fires the popunder, only
-            # the second click actually navigates. click_through_popad
-            # catches the popup (counts as impression) and retries.
-            from ghosttraffic.behavior.popad_nav import click_through_popad
-            ok = await click_through_popad(actor, el,
-                                             href_fallback=url, rng=rng)
+            ok = await _open_in_background(el)
             if not ok:
-                actor.last_smartlink_error = "popad_click_failed"
-                log.info("smartlink: popad click chain failed")
+                actor.last_smartlink_error = "open_in_background_failed"
+                log.info("smartlink: Ctrl+Click + window.open both failed")
                 return False
         except Exception as e:
             actor.last_smartlink_error = f"exception:{type(e).__name__}:{e!r}"
@@ -65,20 +93,20 @@ async def click_smartlink(actor: Actor, *, selector: str | None,
                 if not href:
                     continue
                 if parsed.hostname and parsed.hostname in href:
-                    await link.scroll_into_view_if_needed(timeout=5_000)
-                    box = await link.bounding_box()
-                    if not box:
-                        continue
-                    await actor.move_to(box["x"] + box["width"] / 2,
-                                         box["y"] + box["height"] / 2,
-                                         target_w=box["width"])
-                    await actor.page.wait_for_timeout(micro_pause_ms(rng))
-                    await link.click()
+                    if await _open_in_background(link):
+                        matched = True
+                        break
+            if not matched:
+                # No anchor found with URL; try direct window.open
+                try:
+                    await actor.page.evaluate(
+                        "(u) => window.open(u, '_blank', 'noopener')", url)
                     matched = True
-                    break
+                except Exception:
+                    pass
             if not matched:
                 actor.last_smartlink_error = f"url_not_found_on_page:{url}"
-                log.info("smartlink: url %s not found as any <a href> on page",
+                log.info("smartlink: url %s could not be opened in new tab",
                          url)
                 return False
         except Exception as e:
@@ -88,25 +116,14 @@ async def click_smartlink(actor: Actor, *, selector: str | None,
     else:
         actor.last_smartlink_error = "no_selector_or_url_configured"
         log.info("smartlink: neither selector nor url provided — skipping")
-        # v0.12.166 — resume FIM even on skip
-        if fim is not None:
-            try:
-                fim.expect_offsite(False)
-            except Exception:
-                pass
         return False
 
-    await actor.page.wait_for_timeout(rng.uniform(2500, 5000))
-    try:
-        await actor.page.wait_for_load_state("domcontentloaded", timeout=30_000)
-    except Exception:
-        pass
-    # v0.12.166 — resume FIM hijack detection after smartlink flow.
-    if fim is not None:
-        try:
-            fim.expect_offsite(False)
-        except Exception:
-            pass
+    # v0.12.167 — new-tab smartlink: we do NOT wait for the popup's
+    # load state here. The popup is a background tab; the impression /
+    # click beacon fires on its own. Our session stays focused on the
+    # publisher and continues immediately. This avoids the old bug
+    # where we dwelled inside the smartlink landing page.
+    await actor.page.wait_for_timeout(rng.uniform(600, 1400))
     return True
 
 

@@ -14,8 +14,10 @@ def test_smartlink_records_failure_reason_on_actor():
         "click_smartlink must set actor.last_smartlink_error on failure"
     )
     # At least three distinct failure reasons must be recorded.
+    # v0.12.167 renamed popad_click_failed → open_in_background_failed
+    # since smartlink now opens in new tab (no popad click chain).
     assert "selector_no_match" in src
-    assert "popad_click_failed" in src
+    assert "open_in_background_failed" in src
     assert "no_selector_or_url_configured" in src
 
 

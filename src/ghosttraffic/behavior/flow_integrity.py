@@ -72,7 +72,10 @@ class FlowIntegrityMonitor:
         self._internal_page_hosts: set[str] = set()  # allowed hosts
 
     async def start(self) -> None:
-        """Snapshot target URL + start background monitor."""
+        """Snapshot target URL + start background monitor + install
+        fast-path framenavigated listener for real-time hijack detection
+        (v0.12.167: 500ms poll alone was too slow — by the time monitor
+        loop woke, ad page had already fired 'engagement' events)."""
         if self._started:
             return
         self._started = True
@@ -81,6 +84,40 @@ class FlowIntegrityMonitor:
         except Exception:
             self.target_url = ""
         self._internal_page_hosts.add(self.target_host)
+
+        # v0.12.167 — realtime hijack detection via framenavigated event.
+        # Fires the moment Chromium commits a navigation in the main
+        # frame. We schedule an immediate recovery without waiting for
+        # the 500ms poll cycle. Ignores subframe navigations (iframes
+        # navigate constantly and that's fine).
+        try:
+            page = self.actor.page
+
+            def _on_frame_nav(frame: Any) -> None:
+                try:
+                    if frame != page.main_frame:
+                        return  # ignore iframes
+                    if self._off_target_ok or self._stop:
+                        return
+                    new_host = _host(frame.url)
+                    if not new_host:
+                        return
+                    if new_host == self.target_host:
+                        return
+                    if new_host.endswith("." + self.target_host):
+                        return
+                    if new_host in self._internal_page_hosts:
+                        return
+                    # Off-target navigation detected in real time!
+                    asyncio.create_task(self.verify_and_recover())
+                except Exception:
+                    pass
+
+            page.on("framenavigated", _on_frame_nav)
+            self._frame_listener_installed = True
+        except Exception as e:
+            log.debug("FIM framenavigated listener failed: %r", e)
+
         self._bg_task = asyncio.create_task(self._monitor_loop())
         log.info("FIM started: target=%s session=%s",
                   self.target_host, self.session_id[:8])

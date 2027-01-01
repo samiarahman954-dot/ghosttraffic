@@ -60,13 +60,19 @@ def test_target_wires_fim():
     assert "actor._gt_fim = fim" in src
 
 
-def test_smartlink_pauses_fim_during_offsite():
+def test_smartlink_opens_in_new_tab_via_ctrl_click():
+    """v0.12.167 — smartlink opens in background tab; current tab
+    stays on publisher. No expect_offsite needed since target
+    never leaves."""
     src = pathlib.Path(
         "src/ghosttraffic/journeys/smartlink.py"
     ).read_text(encoding="utf-8")
-    assert "_gt_fim" in src
-    assert "expect_offsite(True)" in src
-    assert "expect_offsite(False)" in src
+    # Ctrl+Click modifier forces new tab
+    assert 'modifiers=["ControlOrMeta"]' in src
+    # window.open fallback if Ctrl+Click fails
+    assert "window.open(u, '_blank'" in src
+    # No more expect_offsite toggling: smartlink never leaves target
+    assert "expect_offsite(True)" not in src
 
 
 def test_flow_integrity_endpoint_registered():
