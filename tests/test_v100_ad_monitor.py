@@ -15,14 +15,14 @@ def test_monitor_module_exists():
 
 def test_is_ad_url_detects_chef_domains():
     from ghosttraffic.behavior.ad_render_monitor import _is_ad_url
-    # Chef's actual ad codes
+    # Chef's actual ad codes (Adsterra family kept in v0.12.179)
     assert _is_ad_url("https://bauval.org/21/abcdef") is True
     assert _is_ad_url("https://abscloud.org/1/xxx") is True
-    # Monetag
-    assert _is_ad_url("https://quge5.com/88/tag.min.js") is True
-    assert _is_ad_url("https://uplcm.com/4/12575376") is True
-    # AdSense
+    # AdSense / Google Ads
     assert _is_ad_url("https://googlesyndication.com/foo") is True
+    # v0.12.179 — Monetag removed per chef's order
+    assert _is_ad_url("https://quge5.com/88/tag.min.js") is False
+    assert _is_ad_url("https://uplcm.com/4/12575376") is False
     # Non-ad
     assert _is_ad_url("https://cyberanowar.xyz/post/1") is False
     assert _is_ad_url("") is False

@@ -17,15 +17,15 @@ from urllib.parse import urlparse
 log = logging.getLogger(__name__)
 
 
-# Known ad-network URL patterns (host contains any of these → ad call)
+# Known ad-network URL patterns (host contains any of these → ad call).
+# v0.12.179 — Monetag / PropellerAds families removed per chef's order
+# (their auto-redirect on page load was blamed for qemow.com /
+# frs2c.com hijacks). Any monetag/propellerads call is now treated as
+# non-ad and handled by target_redirect_guard.
 _AD_HOST_PATTERNS = (
     "adsterra", "bauval", "abscloud", "revenuecpmgate",
     "highperformanceformat", "topcreativeformat",
     "profitabledisplaynetwork", "displayverification",
-    "monetag", "propellerads", "propu.sh", "onclkds",
-    "quge5", "uplcm", "moutsamsamin", "disorderstatus",
-    "kardmanav", "srvtrck", "paxoben", "geviphone", "clcktrck",
-    "eluxer", "onclickperformance", "quasarturnedinboard",
     "hilltopads", "sprintservesrv", "admaven", "adcash",
     "doubleclick", "googlesyndication", "googleadservices",
     "media.net", "taboola", "outbrain", "revcontent",
@@ -238,7 +238,7 @@ class AdRenderMonitor:
                   // v102: Robust iframe-based ad detection — ANY
                   // iframe whose src touches a known ad network
                   // counts as a rendered ad, regardless of parent.
-                  const AD_HOSTS = /bauval|abscloud|adsterra|doubleclick|googlesyn|googleadservices|googletagservices|monetag|propellerads|quge5|uplcm|moutsamsamin|revenuecpmgate|highperformanceformat|media\\.net|taboola|outbrain|revcontent/i;
+                  const AD_HOSTS = /bauval|abscloud|adsterra|doubleclick|googlesyn|googleadservices|googletagservices|revenuecpmgate|highperformanceformat|media\\.net|taboola|outbrain|revcontent/i;
                   let adIframes = 0;
                   const iframes = document.querySelectorAll('iframe');
                   for (const f of iframes) {

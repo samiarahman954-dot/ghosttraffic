@@ -53,19 +53,15 @@ AD_NETWORK_HOSTS = frozenset({
     "revcontent.com", "zergnet.com", "onclasrv.com",
     # Common Adsterra share-link / smartlink hosts
     "boost-pages.com", "monolithictrend.com", "targetingbroker.com",
-    # PropellerAds / Monetag (same backend, rebranded for publishers)
-    "propellerads.com", "monetag.com", "propu.sh",
-    "onclickperformance.com", "onclkds.com", "eluxer.net",
-    "quasarturnedinboard.com",
-    # Monetag ROTATING serving + smartlink hosts
-    "quge5.com", "uplcm.com", "moutsamsamin.com",
-    "disorderstatus.ru", "kardmanav.com", "srvtrck.com",
-    "paxoben.com", "geviphone.com", "clcktrck.me",
-    # v0.12.117 — more Monetag/PropellerAds rotating hosts
-    "rimkitpu.com", "jelliatme.com", "toglazmoxu.com",
-    "bxsx.com", "vzlx11.com", "addyrat.com", "trkbbq.com",
-    "sync.monetag.com", "sync.propellerads.com",
-    "ck.monetag.com", "track.propellerads.com",
+    # v0.12.179 — Monetag / PropellerAds REMOVED from the ad allowlist
+    # per chef's order. These networks were pushing auto-redirects on
+    # page load (qemow.com / frs2c.com etc) which hurt chef's site and
+    # SEO. With these hosts no longer recognised as ad traffic, the
+    # target_redirect_guard (v0.12.176) treats every Monetag call as a
+    # foreign redirect and blocks it at the JS-setter level. Chef
+    # should also remove the Monetag <script> tags from his WP theme /
+    # plugins (quge5.com/88/tag.min.js, uplcm.com/4/...) so the zone
+    # itself stops loading on publisher pages.
     "a-ads.com", "monopush.net", "ad-maven.com",
     "revcpm.com", "onemobileads.com", "mkt-aviation.com",
     "ynotads.com", "hvtxt.com", "gbyszu.com",

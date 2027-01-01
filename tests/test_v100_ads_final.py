@@ -35,21 +35,23 @@ def test_isolate_origins_still_disabled():
     assert "AutomationControlled" in body
 
 
-def test_monetag_domains_allowlisted():
-    """Chef's Monetag publisher key routes via quge5.com + uplcm.com."""
+def test_monetag_domains_purged_v179():
+    """v0.12.179 — chef ordered Monetag removal. Monetag's auto-
+    redirect popunders were hijacking publisher tabs; no longer
+    recognised as ad traffic."""
     from ghosttraffic.browser.resource_blocker import AD_NETWORK_HOSTS
-    assert "quge5.com" in AD_NETWORK_HOSTS
-    assert "uplcm.com" in AD_NETWORK_HOSTS
-    assert "monetag.com" in AD_NETWORK_HOSTS
+    assert "quge5.com" not in AD_NETWORK_HOSTS
+    assert "uplcm.com" not in AD_NETWORK_HOSTS
+    assert "monetag.com" not in AD_NETWORK_HOSTS
 
 
-def test_monetag_rotating_siblings():
-    """Monetag rotates like Adsterra — add the common siblings."""
+def test_monetag_rotating_siblings_purged_v179():
     from ghosttraffic.browser.resource_blocker import AD_NETWORK_HOSTS
     for d in ("moutsamsamin.com", "disorderstatus.ru", "kardmanav.com",
               "srvtrck.com", "paxoben.com", "geviphone.com",
               "clcktrck.me"):
-        assert d in AD_NETWORK_HOSTS, f"{d} missing from Monetag rotating pool"
+        assert d not in AD_NETWORK_HOSTS, \
+            f"{d} still in allowlist — Monetag purge incomplete"
 
 
 def test_all_disable_features_blocks_scanned_for_ad_apis():

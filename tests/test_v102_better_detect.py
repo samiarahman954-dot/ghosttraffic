@@ -117,9 +117,18 @@ def test_verdict_partial_failure_when_some_requests_fail():
 
 
 def test_js_regex_covers_chef_domains():
-    """The JS regex in the evaluate() must match bauval, abscloud etc."""
+    """The JS regex AD_HOSTS inside the evaluate() block must match
+    chef's remaining ad networks. v0.12.179 removed Monetag from the
+    regex, keeping only Adsterra / Google Ads / third-party families."""
     import pathlib
     body = pathlib.Path("src/ghosttraffic/behavior/ad_render_monitor.py").read_text()
-    # Check that the inline JS regex includes chef's networks
-    for h in ("bauval", "abscloud", "monetag", "quge5", "uplcm"):
-        assert h in body, f"{h} missing from JS regex"
+    # Locate the AD_HOSTS regex literal, not the whole module.
+    start = body.find("const AD_HOSTS = /")
+    assert start != -1, "AD_HOSTS regex not found"
+    end = body.find("/i;", start) + 3
+    regex_line = body[start:end]
+    for h in ("bauval", "abscloud", "adsterra"):
+        assert h in regex_line, f"{h} missing from JS regex"
+    for removed in ("monetag", "quge5", "uplcm", "propellerads"):
+        assert removed not in regex_line, \
+            f"{removed} still in JS regex — Monetag purge incomplete"
