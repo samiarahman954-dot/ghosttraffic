@@ -78,11 +78,36 @@ class FlowIntegrityMonitor:
         loop woke, ad page had already fired 'engagement' events)."""
         if self._started:
             return
-        self._started = True
         try:
-            self.target_url = self.actor.page.url
+            self.target_url = self.actor.page.url or ""
         except Exception:
             self.target_url = ""
+
+        # v0.12.169 — HARD SAFETY: refuse to start FIM if the snapshot
+        # target_url is invalid (empty, about:, chrome-error:, data:).
+        # Otherwise FIM would: detect off-target → goto an invalid
+        # target_url → framenavigated fires again → loop forever.
+        # Chef's v168 report: "target link e jetei dei na" — this was
+        # the infinite-loop bug when entry had already failed to an
+        # error page by the time FIM wired.
+        bad = (
+            not self.target_url
+            or self.target_url.startswith("about:")
+            or self.target_url.startswith("chrome-error:")
+            or self.target_url.startswith("data:")
+            or self.target_url.startswith("file:")
+            or self.target_host in ("", "chromewebdata")
+        )
+        if bad:
+            log.warning(
+                "FIM NOT STARTED — target_url invalid: %r, host: %r. "
+                "Session runs WITHOUT hijack protection this round.",
+                self.target_url[:80], self.target_host,
+            )
+            # Don't mark _started so future retries can work; but don't
+            # install listeners or spawn monitor loop.
+            return
+        self._started = True
         self._internal_page_hosts.add(self.target_host)
 
         # v0.12.167 — realtime hijack detection via framenavigated event.
@@ -173,18 +198,26 @@ class FlowIntegrityMonitor:
     async def verify_and_recover(self) -> bool:
         """Check host; if off-target, try 3 recovery strategies.
 
-        v0.12.168 — recognize browser-internal states as NOT hijacks:
-          - chromewebdata / chrome-error (failed navigation, Chromium's
-            own error page — not an ad hijack, just a loading failure)
-          - about:blank (new tab initial state)
-          - data: / file: URIs (test fixtures, never real hijacks)
-        These trigger a single quiet goto_target retry without polluting
-        the hijack report with fake events.
+        v0.12.168 — recognize browser-internal states as NOT hijacks.
+        v0.12.169 — reentrancy guard so our own goto doesn't re-trigger
+        the monitor and cause an infinite loop.
         """
         if self._off_target_ok:
             return True
         if self.is_on_target():
             return True
+        # v0.12.169 — reentrancy: a recovery's own page.goto() fires
+        # framenavigated, which schedules another verify_and_recover,
+        # which would try to recover again mid-recovery. Block.
+        if getattr(self, "_in_recovery", False):
+            return False
+        self._in_recovery = True
+        try:
+            return await self._do_recover()
+        finally:
+            self._in_recovery = False
+
+    async def _do_recover(self) -> bool:
 
         current_url = ""
         try:
@@ -204,10 +237,14 @@ class FlowIntegrityMonitor:
             or current in ("chromewebdata", "")
         )
         if is_browser_internal:
-            if self.target_url:
+            # v0.12.169 — only goto if target_url is a real URL.
+            # Otherwise we would loop (goto about:blank → still about:blank
+            # → recovery fires again).
+            tu = self.target_url or ""
+            if tu and tu.startswith(("http://", "https://")):
                 try:
                     await self.actor.page.goto(
-                        self.target_url,
+                        tu,
                         wait_until="domcontentloaded", timeout=15_000)
                     await asyncio.sleep(0.3)
                 except Exception as e:
@@ -262,7 +299,9 @@ class FlowIntegrityMonitor:
 
         # Strategy 3: force goto original target URL
         goto_err = ""
-        if self.target_url:
+        # v0.12.169 — only real http(s) URLs. about:/chrome-error here
+        # would spin the loop.
+        if self.target_url and self.target_url.startswith(("http://", "https://")):
             try:
                 await self.actor.page.goto(
                     self.target_url,
