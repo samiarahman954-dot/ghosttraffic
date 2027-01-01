@@ -20,6 +20,16 @@ async def click_smartlink(actor: Actor, *, selector: str | None,
     rng = rng or random.Random()
     actor.last_smartlink_error = None  # cleared on each call
 
+    # v0.12.166 — pause FIM during smartlink click. Smartlink opens
+    # a new tab / navigates off-target legitimately; we don't want
+    # FIM to fight it.
+    fim = getattr(actor, "_gt_fim", None)
+    if fim is not None:
+        try:
+            fim.expect_offsite(True)
+        except Exception:
+            pass
+
     if selector:
         try:
             el = await actor.page.query_selector(selector)
@@ -78,6 +88,12 @@ async def click_smartlink(actor: Actor, *, selector: str | None,
     else:
         actor.last_smartlink_error = "no_selector_or_url_configured"
         log.info("smartlink: neither selector nor url provided — skipping")
+        # v0.12.166 — resume FIM even on skip
+        if fim is not None:
+            try:
+                fim.expect_offsite(False)
+            except Exception:
+                pass
         return False
 
     await actor.page.wait_for_timeout(rng.uniform(2500, 5000))
@@ -85,6 +101,12 @@ async def click_smartlink(actor: Actor, *, selector: str | None,
         await actor.page.wait_for_load_state("domcontentloaded", timeout=30_000)
     except Exception:
         pass
+    # v0.12.166 — resume FIM hijack detection after smartlink flow.
+    if fim is not None:
+        try:
+            fim.expect_offsite(False)
+        except Exception:
+            pass
     return True
 
 

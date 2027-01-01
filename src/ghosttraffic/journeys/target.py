@@ -36,6 +36,28 @@ async def on_target(actor: Actor, *, min_seconds: int, max_seconds: int,
     except Exception as e:
         log.debug("popunder_guard attach failed: %r", e)
 
+    # v0.12.166 — Flow Integrity Monitor. Continuously verifies we
+    # are on target hostname and self-heals if hijacked. Chef's
+    # reported bug: session lands on publisher → popunder script
+    # navigates current tab to ad → session scrolls/dwells on ad
+    # instead of publisher. FIM catches that within 500 ms and
+    # navigates back / goto-target / tab-swap.
+    fim = None
+    try:
+        from ghosttraffic.behavior.flow_integrity import (
+            FlowIntegrityMonitor,
+        )
+        fim = FlowIntegrityMonitor(
+            actor, actor.page.url or "",
+            session_id=getattr(actor, "session_id", ""),
+        )
+        await fim.start()
+        # Expose on actor so other modules (smartlink, popad_nav) can
+        # call fim.expect_offsite() during legit off-navigations.
+        actor._gt_fim = fim
+    except Exception as e:
+        log.debug("FIM init failed: %r", e)
+
     # v0.12.109 — Layer 2 variance: session-level behavior tuning.
     # Each session gets its own scroll style, zoom level, misclick rate.
     # Beats Adsterra aggregate pattern detection (bots look too uniform).
@@ -295,5 +317,15 @@ async def on_target(actor: Actor, *, min_seconds: int, max_seconds: int,
                 log.debug("forced-exit popunder_guard failed: %r", e)
         except Exception as e:
             log.debug("forced-exit popunder click failed: %r", e)
+
+    # v0.12.166 — stop FIM and emit its report into debug ring so
+    # chef sees hijacks + recovery outcomes in Debug tab.
+    try:
+        if fim is not None:
+            await fim.stop()
+            from ghosttraffic.obs.debug import activity as _act
+            _act("flow_integrity.report", **fim.report())
+    except Exception as e:
+        log.debug("FIM stop/report failed: %r", e)
 
     return elapsed

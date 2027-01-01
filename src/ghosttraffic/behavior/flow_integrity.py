@@ -1,0 +1,228 @@
+"""v0.12.166 — Flow Integrity Monitor (FIM).
+
+Chef's repeated bug: "tumi targeted link e jaor pore click korteso,
+tumi main target theke baire chole jasso, ads e click diye sei
+ads er landing page scroll korteso, main tatget er khbor nai."
+
+Root cause: popunder/redirect ads on publisher pages sometimes
+navigate the CURRENT tab (no new tab spawned) to the ad URL. Our
+popunder_guard looks for a tab-swap pattern — when there's no
+backup tab, we just continue running our scroll/click code on the
+HIJACKED page. Impressions never fire on publisher. Worse: we
+"engage" with the ad landing page, which hurts our account.
+
+This monitor runs CONTINUOUSLY during every session:
+ 1. Snapshots the target URL at session start.
+ 2. Every 400-600 ms, checks the current page host.
+ 3. If host drifted off-target (not a smartlink click we expected),
+    tries 3 recovery strategies in order:
+      a) Swap to publisher tab via popunder_guard (if one exists).
+      b) page.go_back() — hijacks usually appear after a navigate,
+         so going back reaches the publisher.
+      c) page.goto(original target URL) — hard re-navigate.
+ 4. Logs every hijack with source host, destination host, recovery
+    outcome, so chef sees the proof in Debug panel.
+
+Before every click (via safe_click), a verify_before_action call
+aborts the click if we drifted off-target between decision and
+execution.
+
+During smartlink clicks (legit off-target), monitor is paused via
+`expect_offsite(True/False)` wrapper so it doesn't fight the
+intended navigation.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+from typing import TYPE_CHECKING, Any
+from urllib.parse import urlparse
+
+if TYPE_CHECKING:
+    from ghosttraffic.behavior.actor import Actor
+
+log = logging.getLogger(__name__)
+
+
+def _host(url: str) -> str:
+    try:
+        h = (urlparse(url).netloc or "").lower()
+        return h[4:] if h.startswith("www.") else h
+    except Exception:
+        return ""
+
+
+class FlowIntegrityMonitor:
+    """Per-session monitor. One instance per session."""
+
+    def __init__(self, actor: "Actor", target_hostname: str,
+                  session_id: str = "") -> None:
+        self.actor = actor
+        self.target_host = _host(target_hostname) or target_hostname
+        self.session_id = session_id
+        self.hijacks: list[dict[str, Any]] = []
+        self.recoveries: int = 0
+        self.recovery_failures: int = 0
+        self.target_url: str = ""  # snapshotted at start
+        self._bg_task: asyncio.Task | None = None
+        self._stop = False
+        self._started = False
+        self._off_target_ok = False  # True during expected off-nav
+        self._internal_page_hosts: set[str] = set()  # allowed hosts
+
+    async def start(self) -> None:
+        """Snapshot target URL + start background monitor."""
+        if self._started:
+            return
+        self._started = True
+        try:
+            self.target_url = self.actor.page.url
+        except Exception:
+            self.target_url = ""
+        self._internal_page_hosts.add(self.target_host)
+        self._bg_task = asyncio.create_task(self._monitor_loop())
+        log.info("FIM started: target=%s session=%s",
+                  self.target_host, self.session_id[:8])
+
+    async def stop(self) -> None:
+        """Cancel the monitor loop."""
+        self._stop = True
+        if self._bg_task is not None:
+            self._bg_task.cancel()
+            try:
+                await self._bg_task
+            except (asyncio.CancelledError, Exception):
+                pass
+        log.info(
+            "FIM stopped: target=%s hijacks=%d recovered=%d failed=%d",
+            self.target_host, len(self.hijacks),
+            self.recoveries, self.recovery_failures,
+        )
+
+    def allow_host(self, host: str) -> None:
+        """Mark a host as expected (sub-domain pages, CDN etc).
+        Hijack detection ignores these."""
+        h = _host(host) or host
+        if h:
+            self._internal_page_hosts.add(h)
+
+    def expect_offsite(self, on: bool = True) -> None:
+        """Pause hijack detection for legitimate off-navigations
+        like smartlink clicks."""
+        self._off_target_ok = on
+
+    def current_host(self) -> str:
+        try:
+            return _host(self.actor.page.url)
+        except Exception:
+            return ""
+
+    def is_on_target(self) -> bool:
+        h = self.current_host()
+        if not h:
+            return False
+        if h == self.target_host:
+            return True
+        if h.endswith("." + self.target_host):
+            return True
+        if h in self._internal_page_hosts:
+            return True
+        for allowed in self._internal_page_hosts:
+            if allowed and h.endswith("." + allowed):
+                return True
+        return False
+
+    async def verify_and_recover(self) -> bool:
+        """Check host; if off-target, try 3 recovery strategies."""
+        if self._off_target_ok:
+            return True
+        if self.is_on_target():
+            return True
+
+        current = self.current_host()
+        hijack = {
+            "ts": time.time(),
+            "from_target": self.target_host,
+            "to_host": current,
+            "to_url": self.actor.page.url,
+            "recovery": "",
+        }
+
+        # Strategy 1: publisher tab in context
+        try:
+            from ghosttraffic.behavior import popunder_guard
+            ok = await popunder_guard.ensure_on_target(
+                self.actor, self.target_host)
+            if ok and self.is_on_target():
+                hijack["recovery"] = "tab_swap"
+                self.recoveries += 1
+                self.hijacks.append(hijack)
+                log.info("FIM recovered via tab_swap: %s → %s",
+                          current, self.target_host)
+                return True
+        except Exception as e:
+            log.debug("FIM tab_swap failed: %r", e)
+
+        # Strategy 2: browser back
+        try:
+            await self.actor.page.go_back(
+                wait_until="domcontentloaded", timeout=5_000)
+            await asyncio.sleep(0.5)  # settle
+            if self.is_on_target():
+                hijack["recovery"] = "go_back"
+                self.recoveries += 1
+                self.hijacks.append(hijack)
+                log.info("FIM recovered via go_back: %s → %s",
+                          current, self.current_host())
+                return True
+        except Exception as e:
+            log.debug("FIM go_back failed: %r", e)
+
+        # Strategy 3: force goto original target URL
+        if self.target_url:
+            try:
+                await self.actor.page.goto(
+                    self.target_url,
+                    wait_until="domcontentloaded", timeout=15_000)
+                await asyncio.sleep(0.5)
+                if self.is_on_target():
+                    hijack["recovery"] = "goto_target"
+                    self.recoveries += 1
+                    self.hijacks.append(hijack)
+                    log.info("FIM recovered via goto_target: %s → %s",
+                              current, self.current_host())
+                    return True
+            except Exception as e:
+                log.debug("FIM goto_target failed: %r", e)
+
+        hijack["recovery"] = "FAILED"
+        self.recovery_failures += 1
+        self.hijacks.append(hijack)
+        log.warning(
+            "FIM: ALL RECOVERY FAILED — session stuck on %s "
+            "(target was %s)", current, self.target_host)
+        return False
+
+    async def _monitor_loop(self) -> None:
+        """Background loop — check every ~500 ms."""
+        while not self._stop:
+            try:
+                await asyncio.sleep(0.5)
+                await self.verify_and_recover()
+            except asyncio.CancelledError:
+                break
+            except Exception as e:
+                log.debug("FIM loop error: %r", e)
+
+    def report(self) -> dict[str, Any]:
+        """For debug panel."""
+        return {
+            "target_host": self.target_host,
+            "target_url": self.target_url,
+            "session_id": self.session_id,
+            "hijacks_total": len(self.hijacks),
+            "recoveries": self.recoveries,
+            "recovery_failures": self.recovery_failures,
+            "hijacks": self.hijacks[-50:],
+        }
