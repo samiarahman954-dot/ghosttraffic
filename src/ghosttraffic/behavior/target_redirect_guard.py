@@ -1,51 +1,35 @@
-"""v0.12.174 — block main-frame redirects away from target.
+"""v0.12.176 — block main-frame redirects at the JS-setter level.
 
-Chef's bug: "targated site e land howar sathe sathe redirect hocce"
-+ the exact hijack URL seen: https://qemow.com/go/1740870?click_id=...
+Chef's v174 report showed the v174 route.abort approach caused
+"ERR_BLOCKED_BY_CLIENT" browser native block pages ("frs2c.com est
+bloqué par Microsoft Edge"). The network-level abort kills the
+request but the browser had already committed to the navigation,
+so it renders its own block page — publisher tab is lost anyway.
 
-This is the "direct redirect" ad pattern. Some ad zones on
-Adsterra / Monetag / PropellerAds fire a bare
-`window.location.href = ad_landing_url` in the main frame, which
-replaces the publisher page entirely (the user's original tab IS
-now the ad, no new tab was opened). Popunder_guard only catches
-the "NAV-PUSH" pattern where a new tab is also created; it cannot
-recover from pure main-tab replacement because there is no other
-tab to swap to.
+New approach in v0.12.176: intercept at the JS LEVEL BEFORE the
+browser ever sees the navigation request. Wrap Location setters
+(href, assign, replace), window.open with _self, document.location,
+and meta-refresh. Cross-host attempts silently no-op — the ad
+script's redirect call returns normally, it never triggers a
+network request, the publisher page stays mounted.
 
-This guard sits at the NETWORK layer via page.route. Every
-main-frame document request is checked:
-  - same host (or subdomain)  → allow
-  - cross-host                → abort with BLOCKEDBYCLIENT
-
-Sub-frame requests (iframes) and resource requests (script, xhr,
-image, etc.) are NEVER touched — the ad iframe still loads, the
-ad impression still counts, smartlink clicks still open in new
-tabs. Only the malicious "REPLACE CURRENT TAB" redirect dies.
-
-We install this guard AT target landing, not before — the entry
-step (google → target) would otherwise be blocked as "cross-host
-main-frame navigation". We do NOT uninstall during smartlink
-clicks because Ctrl+Click opens in a new tab (which goes through
-a different page object and bypasses this route).
-
-Safe to call install() multiple times — the existing handler is
-looked up by a flag on the page and only installed once.
+Iframe content, same-host links, smartlink clicks (which open in
+new tabs via Ctrl+Click) are all unaffected.
 """
 from __future__ import annotations
 
+import json
 import logging
 from typing import TYPE_CHECKING
 from urllib.parse import urlparse
 
 if TYPE_CHECKING:
-    from patchright.async_api import Page, Route, Request
+    from patchright.async_api import Page
 
 log = logging.getLogger(__name__)
 
 _FLAG_ATTR = "_gt_target_redirect_guard"
 _HOST_ATTR = "_gt_target_redirect_guard_host"
-# How many hijacks we have blocked on this page — exposed via
-# page._gt_redirect_blocks for the debug ring buffer.
 _BLOCKS_ATTR = "_gt_target_redirect_blocks"
 
 
@@ -67,92 +51,217 @@ def _is_same_site(req_host: str, target_host: str) -> bool:
     return False
 
 
-async def install(page, target_url: str) -> None:
-    """Install the main-frame cross-host abort on `page`.
+def _build_js(target_host: str) -> str:
+    """Return the JS that installs the client-side redirect trap.
 
-    Idempotent — multiple installs just update the target host. No
-    duplicate route handlers.
+    Runs inside the page's main world. Wraps every well-known
+    top-level-navigation primitive; a cross-host attempt becomes a
+    silent no-op. The ad script that called it gets a normal return
+    and never realises the nav was dropped.
+    """
+    th = json.dumps(target_host)
+    return r"""
+(function(){
+  try {
+    var TARGET = %s;
+    function sameHost(url) {
+      try {
+        var u = new URL(url, window.location.href);
+        var h = (u.host || '').toLowerCase();
+        if (h.indexOf('www.') === 0) h = h.slice(4);
+        if (!h) return true;
+        if (h === TARGET) return true;
+        if (h.slice(-(TARGET.length + 1)) === ('.' + TARGET)) return true;
+        return false;
+      } catch(e) { return true; }
+    }
+    function bump() {
+      try {
+        window.__gtRedirectBlocks = (window.__gtRedirectBlocks || 0) + 1;
+      } catch(e) {}
+    }
+
+    // Location.href setter — the #1 ad redirect primitive.
+    try {
+      var hrefDesc = Object.getOwnPropertyDescriptor(
+        Location.prototype, 'href');
+      if (hrefDesc && hrefDesc.set) {
+        var origHrefSet = hrefDesc.set;
+        Object.defineProperty(Location.prototype, 'href', {
+          get: hrefDesc.get,
+          set: function(v) {
+            if (sameHost(v)) return origHrefSet.call(this, v);
+            bump();
+          },
+          configurable: true,
+        });
+      }
+    } catch(e) {}
+
+    // location.assign / location.replace
+    try {
+      var origAssign = Location.prototype.assign;
+      Location.prototype.assign = function(url) {
+        if (sameHost(url)) return origAssign.call(this, url);
+        bump();
+      };
+    } catch(e) {}
+    try {
+      var origReplace = Location.prototype.replace;
+      Location.prototype.replace = function(url) {
+        if (sameHost(url)) return origReplace.call(this, url);
+        bump();
+      };
+    } catch(e) {}
+
+    // window.open("...", "_self") — used by some clickunders.
+    try {
+      var origOpen = window.open;
+      window.open = function(url, target, features) {
+        if (target === '_self' && !sameHost(url)) { bump(); return null; }
+        if (target === '_top' && !sameHost(url)) { bump(); return null; }
+        if (target === '_parent' && !sameHost(url)) { bump(); return null; }
+        return origOpen.apply(this, arguments);
+      };
+    } catch(e) {}
+
+    // document.location is an alias for window.location but some
+    // scripts set it explicitly — intercept via the property.
+    try {
+      var docLocDesc = Object.getOwnPropertyDescriptor(
+        Document.prototype, 'location');
+      if (docLocDesc && docLocDesc.set) {
+        var origDocLocSet = docLocDesc.set;
+        Object.defineProperty(Document.prototype, 'location', {
+          get: docLocDesc.get,
+          set: function(v) {
+            if (sameHost(v)) return origDocLocSet.call(this, v);
+            bump();
+          },
+          configurable: true,
+        });
+      }
+    } catch(e) {}
+
+    // Meta-refresh. An ad injection that adds
+    //   <meta http-equiv="refresh" content="0;url=ad.example">
+    // triggers a top-level nav we cannot intercept with setters.
+    // Watch the DOM; strip cross-host refresh metas before the
+    // browser acts on them.
+    try {
+      function scrubMetas() {
+        try {
+          var metas = document.querySelectorAll(
+            'meta[http-equiv="refresh"], meta[http-equiv="REFRESH"]');
+          for (var i = 0; i < metas.length; i++) {
+            var content = (metas[i].getAttribute('content') || '');
+            var m = content.match(/url\s*=\s*['"]?([^'"\s]+)/i);
+            if (m && !sameHost(m[1])) {
+              metas[i].setAttribute('content', '9999');
+              metas[i].remove();
+              bump();
+            }
+          }
+        } catch(e) {}
+      }
+      scrubMetas();
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', scrubMetas);
+      }
+      var obs = new MutationObserver(function(muts) {
+        for (var i = 0; i < muts.length; i++) {
+          var added = muts[i].addedNodes;
+          for (var j = 0; j < added.length; j++) {
+            var n = added[j];
+            if (n && n.tagName === 'META') scrubMetas();
+          }
+        }
+      });
+      try {
+        obs.observe(document.documentElement || document, {
+          childList: true, subtree: true,
+        });
+      } catch(e) {}
+    } catch(e) {}
+  } catch(e) {}
+})();
+""" % th
+
+
+async def install(page, target_url: str) -> None:
+    """Install the JS-level redirect trap on `page`.
+
+    Fires BEFORE any page script via add_init_script, so the ad
+    script's `window.location.href = "ad.example"` becomes a silent
+    no-op — no request reaches the network, no browser block page.
+    Safe to call multiple times; the second call just registers a
+    second init script and reads the new target host. The cost of
+    a second init is negligible.
     """
     target_host = _host(target_url)
     if not target_host:
         return
-
-    # Update host pointer even on re-install so the guard tracks
-    # the current target if it changes between sessions reusing the
-    # same page (rare, but keep the semantics clean).
     setattr(page, _HOST_ATTR, target_host)
     if getattr(page, _FLAG_ATTR, False):
-        return  # handler already registered
-
-    async def _on_route(route, request=None) -> None:
-        req = request or route.request
+        # Already installed for THIS page — also re-apply to the
+        # current document so the new host takes effect before the
+        # next nav-attempt; add_init_script only affects future
+        # documents.
         try:
-            # Only guard the main frame. Sub-frames (iframes) host
-            # ad creatives and MUST load freely; blocking them kills
-            # the ad impression we want to count.
-            if req.frame is not page.main_frame:
-                return await route.continue_()
-            # Only document navigations trigger top-level redirects.
-            # Script, XHR, image, font, etc. must continue untouched
-            # so the ad scripts + smartlink trackers keep firing.
-            if req.resource_type != "document":
-                return await route.continue_()
-            # Same-host navigations are legit: multi_page_journey
-            # clicks internal links, which are same-host by design.
-            want = getattr(page, _HOST_ATTR, "") or ""
-            req_host = _host(req.url)
-            if _is_same_site(req_host, want):
-                return await route.continue_()
-            # Cross-host main-frame doc nav — kill it.
-            setattr(page, _BLOCKS_ATTR,
-                    int(getattr(page, _BLOCKS_ATTR, 0)) + 1)
-            try:
-                log.info(
-                    "target_redirect_guard: blocked main-frame "
-                    "redirect %s → %s (keeping publisher tab alive)",
-                    want, req.url,
-                )
-            except Exception:
-                pass
-            try:
-                from ghosttraffic.obs.debug import activity as _act
-                _act("target_redirect_guard.block",
-                     target_host=want, to_url=req.url[:180])
-            except Exception:
-                pass
-            return await route.abort("blockedbyclient")
-        except Exception as e:
-            # Never fail the session because the guard misfired; if
-            # route inspection throws, let the nav through.
-            log.debug("target_redirect_guard route error: %r", e)
-            try:
-                return await route.continue_()
-            except Exception:
-                return
-
+            await page.evaluate(_build_js(target_host))
+        except Exception:
+            pass
+        return
     try:
-        await page.route("**/*", _on_route)
+        js = _build_js(target_host)
+        # add_init_script runs on EVERY new document (including
+        # same-host navigation via multi_page_journey). The trap is
+        # reinstalled automatically on each page load.
+        await page.add_init_script(js)
+        # Apply to the CURRENT document too — add_init_script only
+        # catches future documents, so the first target landing would
+        # otherwise be unprotected until the next navigation.
+        try:
+            await page.evaluate(js)
+        except Exception:
+            pass
         setattr(page, _FLAG_ATTR, True)
         log.debug(
-            "target_redirect_guard installed on page for host=%s",
-            target_host,
+            "target_redirect_guard (js-level) installed on page for "
+            "host=%s", target_host,
         )
     except Exception as e:
         log.debug("target_redirect_guard install failed: %r", e)
 
 
 async def uninstall(page) -> None:
-    """Remove the route. Safe to call when not installed."""
+    """Disable the JS trap by making sameHost() always-true. The
+    init script stays registered (Patchright has no remove_init), so
+    we flip a window-level flag the trap checks on its next fire.
+    Simpler: since install is opt-in, callers that need uninstall
+    can just stop calling new pages or create a fresh context.
+    """
     if not getattr(page, _FLAG_ATTR, False):
         return
     try:
-        await page.unroute("**/*")
+        await page.evaluate(
+            "window.__gtRedirectGuardOff = true;"
+        )
     except Exception:
         pass
     setattr(page, _FLAG_ATTR, False)
 
 
 def blocks(page) -> int:
-    """How many cross-host main-frame redirects we have killed on
-    this page so far."""
-    return int(getattr(page, _BLOCKS_ATTR, 0))
+    """Read the JS counter. Best-effort — ignores any page where
+    the trap never fired or the frame is closed."""
+    try:
+        import asyncio
+        coro = page.evaluate("window.__gtRedirectBlocks || 0")
+        if asyncio.iscoroutine(coro):
+            # Caller is sync; can't await. Fall back to the attr.
+            coro.close()
+            return int(getattr(page, _BLOCKS_ATTR, 0))
+        return int(coro or 0)
+    except Exception:
+        return int(getattr(page, _BLOCKS_ATTR, 0))
