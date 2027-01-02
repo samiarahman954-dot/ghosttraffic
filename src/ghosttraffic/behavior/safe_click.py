@@ -153,6 +153,61 @@ async def safe_background_click(page: "Page", *,
             log.debug("safe_click: click failed at (%d,%d): %r", x, y, e)
             continue
 
+    # v0.12.181 — CONTENT-PARAGRAPH FALLBACK. Deterministic branch
+    # when random probes fail: find an article/content paragraph and
+    # click its visible coords. Chef's
+    # "click dise na" feedback: random probes hit sidebar/ads on small
+    # screens, nothing qualified safe, popunder never fired. Paragraphs
+    # inside article body have no interactive ancestors and are the
+    # real-user click surface anyway (text select, cursor move).
+    try:
+        coords = await page.evaluate(
+            """() => {
+              const candidates = [
+                'article p', '.entry-content p', '.post-content p',
+                'main p', '#content p', '[itemprop="articleBody"] p',
+                'article li', '.entry-content li', 'article div',
+              ];
+              for (const sel of candidates) {
+                const els = document.querySelectorAll(sel);
+                for (const el of els) {
+                  const r = el.getBoundingClientRect();
+                  if (r.width < 80 || r.height < 16) continue;
+                  if (r.top < 60 || r.bottom > window.innerHeight - 40) continue;
+                  // Must not have an interactive ancestor.
+                  let n = el, bad = false;
+                  for (let i = 0; i < 6 && n; i++) {
+                    const t = (n.tagName || '').toLowerCase();
+                    if (['a','button','input','form','iframe'].includes(t)) {
+                      bad = true; break;
+                    }
+                    const id = ((n.id||'') + ' ' +
+                      (typeof n.className === 'string' ? n.className : '')
+                    ).toLowerCase();
+                    if (/\\b(ad|ads|advert|banner|sponsor|promo)\\b/.test(id)) {
+                      bad = true; break;
+                    }
+                    n = n.parentElement;
+                  }
+                  if (bad) continue;
+                  return {
+                    x: Math.round(r.left + r.width * 0.4),
+                    y: Math.round(r.top + r.height * 0.5),
+                  };
+                }
+              }
+              return null;
+            }"""
+        )
+        if coords and isinstance(coords, dict):
+            x, y = int(coords["x"]), int(coords["y"])
+            await page.mouse.click(x, y, delay=random.randint(90, 240))
+            log.info("safe_click: content-paragraph fallback clicked at "
+                     "(%d,%d)", x, y)
+            return True
+    except Exception as e:
+        log.debug("safe_click: content fallback failed: %r", e)
+
     log.info("safe_click: no safe point found after %d attempts",
              attempts)
     return False

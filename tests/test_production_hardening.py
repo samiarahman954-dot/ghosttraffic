@@ -18,7 +18,10 @@ def test_smartlink_records_failure_reason_on_actor():
     # since smartlink now opens in new tab (no popad click chain).
     assert "selector_no_match" in src
     assert "open_in_background_failed" in src
-    assert "no_selector_or_url_configured" in src
+    # v0.12.181 — old no_selector_or_url_configured branch replaced
+    # with a fallback selector pass; the "nothing matched" reason is
+    # now no_smartlink_found_on_page.
+    assert "no_smartlink_found_on_page" in src
 
 
 def test_runner_records_smartlink_err_in_trace():

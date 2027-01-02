@@ -111,9 +111,49 @@ async def click_smartlink(actor: Actor, *, selector: str | None,
             log.warning("smartlink url flow crashed: %r", e)
             return False
     else:
-        actor.last_smartlink_error = "no_selector_or_url_configured"
-        log.info("smartlink: neither selector nor url provided — skipping")
-        return False
+        # v0.12.181 — chef order: smartlink click MUST fire even when
+        # the campaign has no selector/url configured. Try a list of
+        # common smartlink patterns on the page. Covers AnkFlix
+        # (.smartlink a, a.button[rel~="sponsored"]), Adsterra Direct
+        # Link defaults (a[rel~="sponsored"], a[href*="smartlink"]),
+        # and generic affiliate anchors (rel="sponsored nofollow").
+        try:
+            fallback_selectors = [
+                '.smartlink a[rel~="sponsored"]',
+                'a.smartlink[rel~="sponsored"]',
+                'a.button[rel~="sponsored"]',
+                'a[rel~="sponsored"][target="_blank"]',
+                'a[rel~="sponsored"]',
+                'a[href*="smartlink"]',
+                'a[href*="adsterra"]',
+            ]
+            picked = None
+            which = None
+            for sel in fallback_selectors:
+                try:
+                    el = await actor.page.query_selector(sel)
+                except Exception:
+                    continue
+                if el:
+                    picked, which = el, sel
+                    break
+            if not picked:
+                actor.last_smartlink_error = "no_smartlink_found_on_page"
+                log.info(
+                    "smartlink: no selector/url set and no sponsored "
+                    "anchor matched on %s — skipping",
+                    (actor.page.url or "")[:80],
+                )
+                return False
+            log.info("smartlink: fallback matched %s", which)
+            ok = await _open_in_background(picked)
+            if not ok:
+                actor.last_smartlink_error = "fallback_open_failed"
+                return False
+        except Exception as e:
+            actor.last_smartlink_error = f"fallback_exception:{e!r}"
+            log.warning("smartlink fallback flow crashed: %r", e)
+            return False
 
     # v0.12.167 — new-tab smartlink: we do NOT wait for the popup's
     # load state here. The popup is a background tab; the impression /
