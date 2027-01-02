@@ -16,11 +16,13 @@ def test_smartlink_records_failure_reason_on_actor():
     # At least three distinct failure reasons must be recorded.
     # v0.12.167 renamed popad_click_failed → open_in_background_failed
     # since smartlink now opens in new tab (no popad click chain).
+    # v0.12.182 — waterfall collapsed the 5 distinct branch errors
+    # into 4 final failure reasons (set only when EVERY path failed):
+    # selector-only, url-only, both, none-configured. Chef gets
+    # the one that tells him which combination to fix.
     assert "selector_no_match" in src
-    assert "open_in_background_failed" in src
-    # v0.12.181 — old no_selector_or_url_configured branch replaced
-    # with a fallback selector pass; the "nothing matched" reason is
-    # now no_smartlink_found_on_page.
+    assert "url_not_found_on_page" in src
+    assert "selector_and_url_both_failed" in src
     assert "no_smartlink_found_on_page" in src
 
 

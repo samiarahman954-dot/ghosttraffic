@@ -86,7 +86,7 @@ _pool_task: asyncio.Task | None = None
 
 @router.get("/health")
 def health() -> dict:
-    return {"ok": True, "version": "0.12.181"}
+    return {"ok": True, "version": "0.12.182"}
 
 
 class ProfileGenRequest(BaseModel):
@@ -715,7 +715,7 @@ def debug_system() -> dict:
                          "DATABASE_URL", "REDIS_URL",
                          "PLAYWRIGHT_BROWSERS_PATH"}]
     return {
-        "version": "0.12.181",
+        "version": "0.12.182",
         "python": sys.version.split()[0],
         "platform": platform.platform(),
         "user": getpass.getuser(),
@@ -884,7 +884,7 @@ def stealth_status() -> dict:
     else:
         verdict = f"incomplete — {req_total - req_active} required layers inactive"
     return {
-        "version": "0.12.181",
+        "version": "0.12.182",
         "layers": all_layers,
         "required_active": req_active,
         "required_total": req_total,

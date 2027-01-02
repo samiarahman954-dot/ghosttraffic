@@ -63,60 +63,69 @@ async def click_smartlink(actor: Actor, *, selector: str | None,
                 log.debug("window.open fallback failed: %r", e2)
             return False
 
+    # v0.12.182 — chef has both selector AND url set but nothing
+    # fires. Waterfall: try selector first; if selector misses or
+    # click fails, drop to URL match; if that fails too, drop to
+    # generic fallback selectors. Previously the selector-miss case
+    # returned immediately, ignoring the URL fallback entirely.
+    opened = False
     if selector:
         try:
             el = await actor.page.query_selector(selector)
-            if not el:
-                actor.last_smartlink_error = f"selector_no_match:{selector}"
-                log.info("smartlink: selector did not match any element (%s)",
-                         selector)
-                return False
-            ok = await _open_in_background(el)
-            if not ok:
-                actor.last_smartlink_error = "open_in_background_failed"
-                log.info("smartlink: Ctrl+Click + window.open both failed")
-                return False
+            if el:
+                if await _open_in_background(el):
+                    opened = True
+                else:
+                    log.info(
+                        "smartlink: selector matched but open failed (%s)",
+                        selector,
+                    )
+            else:
+                log.info(
+                    "smartlink: selector did not match on %s (%s) — "
+                    "falling to url/fallback",
+                    (actor.page.url or "")[:60], selector,
+                )
         except Exception as e:
-            actor.last_smartlink_error = f"exception:{type(e).__name__}:{e!r}"
             log.warning("smartlink selector flow crashed: %r", e)
-            return False
-    elif url:
+
+    if not opened and url:
         try:
             parsed = urlparse(url)
             links = await actor.page.query_selector_all("a[href]")
-            matched = False
             for link in links:
                 href = await link.get_attribute("href")
                 if not href:
                     continue
                 if parsed.hostname and parsed.hostname in href:
                     if await _open_in_background(link):
-                        matched = True
+                        opened = True
                         break
-            if not matched:
-                # No anchor found with URL; try direct window.open
+            if not opened:
+                # No matching anchor on page → open the URL directly
+                # in a background tab so the smartlink beacon still
+                # fires. Ad networks that use server-side tracking
+                # don't need the user to click the anchor; a new
+                # window loading the smartlink URL counts.
                 try:
                     await actor.page.evaluate(
                         "(u) => window.open(u, '_blank', 'noopener')", url)
-                    matched = True
-                except Exception:
-                    pass
-            if not matched:
-                actor.last_smartlink_error = f"url_not_found_on_page:{url}"
-                log.info("smartlink: url %s could not be opened in new tab",
-                         url)
-                return False
+                    opened = True
+                    log.info(
+                        "smartlink: no anchor on page matched %s, "
+                        "opened URL via window.open",
+                        (parsed.hostname or url)[:60],
+                    )
+                except Exception as e:
+                    log.debug("smartlink window.open failed: %r", e)
         except Exception as e:
-            actor.last_smartlink_error = f"exception:{type(e).__name__}:{e!r}"
             log.warning("smartlink url flow crashed: %r", e)
-            return False
-    else:
-        # v0.12.181 — chef order: smartlink click MUST fire even when
-        # the campaign has no selector/url configured. Try a list of
-        # common smartlink patterns on the page. Covers AnkFlix
-        # (.smartlink a, a.button[rel~="sponsored"]), Adsterra Direct
-        # Link defaults (a[rel~="sponsored"], a[href*="smartlink"]),
-        # and generic affiliate anchors (rel="sponsored nofollow").
+
+    if not opened:
+        # v0.12.181 / v0.12.182 — generic fallback selectors. Runs
+        # when the campaign had no selector/url OR when the configured
+        # ones all missed. Covers AnkFlix and typical Adsterra Direct
+        # Link rel="sponsored" anchors.
         try:
             fallback_selectors = [
                 '.smartlink a[rel~="sponsored"]',
@@ -137,23 +146,32 @@ async def click_smartlink(actor: Actor, *, selector: str | None,
                 if el:
                     picked, which = el, sel
                     break
-            if not picked:
-                actor.last_smartlink_error = "no_smartlink_found_on_page"
-                log.info(
-                    "smartlink: no selector/url set and no sponsored "
-                    "anchor matched on %s — skipping",
-                    (actor.page.url or "")[:80],
-                )
-                return False
-            log.info("smartlink: fallback matched %s", which)
-            ok = await _open_in_background(picked)
-            if not ok:
-                actor.last_smartlink_error = "fallback_open_failed"
-                return False
+            if picked:
+                log.info("smartlink: fallback matched %s", which)
+                if await _open_in_background(picked):
+                    opened = True
+                else:
+                    log.info("smartlink: fallback selector matched but open "
+                             "failed (%s)", which)
         except Exception as e:
-            actor.last_smartlink_error = f"fallback_exception:{e!r}"
             log.warning("smartlink fallback flow crashed: %r", e)
-            return False
+
+    if not opened:
+        # Everything failed — record the most useful reason.
+        if selector and not url:
+            actor.last_smartlink_error = f"selector_no_match:{selector}"
+        elif url and not selector:
+            actor.last_smartlink_error = f"url_not_found_on_page:{url}"
+        elif selector and url:
+            actor.last_smartlink_error = (
+                f"selector_and_url_both_failed:{selector}|{url}"
+            )
+        else:
+            actor.last_smartlink_error = "no_smartlink_found_on_page"
+        log.info("smartlink: all paths failed on %s — %s",
+                 (actor.page.url or "")[:60],
+                 actor.last_smartlink_error)
+        return False
 
     # v0.12.167 — new-tab smartlink: we do NOT wait for the popup's
     # load state here. The popup is a background tab; the impression /
