@@ -114,6 +114,17 @@ async def safe_background_click(page: "Page", *,
     except Exception:
         pass
 
+    # v0.12.185 — dismiss scam popups BEFORE picking a click point.
+    # Chef's Jan 3 screenshot showed a fake Google Photos notification
+    # intercepting our click → Confirm button pressed → navigated to
+    # scam landing. The dismisser clicks the X (never Confirm/Cancel)
+    # or hides the overlay so the real content is clickable again.
+    try:
+        from ghosttraffic.behavior.popup_dismisser import dismiss_popups
+        await dismiss_popups(page)
+    except Exception as e:
+        log.debug("safe_click: popup_dismisser failed: %r", e)
+
     try:
         viewport = await page.evaluate(
             "() => ({w: window.innerWidth, h: window.innerHeight})")

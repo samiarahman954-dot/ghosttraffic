@@ -14,15 +14,25 @@ from ghosttraffic.behavior.safe_click import safe_background_click
 
 
 def _fake_page(viewport=(1280, 720), verdicts=None, click_ok=True):
-    """Build a mock Playwright Page with scripted evaluate() verdicts."""
+    """Build a mock Playwright Page with scripted evaluate() verdicts.
+
+    v0.12.185 — safe_background_click now calls dismiss_popups() as
+    its first evaluate; the mock prepends a no-op dismiss response so
+    the viewport / verdict responses line up with what the probe code
+    actually reads."""
     page = MagicMock()
     page.evaluate = AsyncMock()
-    responses = [{"w": viewport[0], "h": viewport[1]}]
+    responses = [
+        {"dismissed": 0, "seen": []},  # popup_dismisser no-op
+        {"w": viewport[0], "h": viewport[1]},  # viewport probe
+    ]
     responses.extend(verdicts or [])
     page.evaluate.side_effect = responses
     page.mouse = MagicMock()
     page.mouse.click = AsyncMock(
         side_effect=(None if click_ok else Exception("fail")))
+    page.url = "https://example.com/"
+    page.context = MagicMock()
     return page
 
 

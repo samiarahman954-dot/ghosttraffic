@@ -5,6 +5,7 @@ import os
 import random
 
 from ghosttraffic.behavior.actor import Actor
+from ghosttraffic.behavior.popup_dismisser import dismiss_popups
 from ghosttraffic.behavior.safe_click import safe_background_click
 
 log = logging.getLogger(__name__)
@@ -83,6 +84,16 @@ async def on_target(actor: Actor, *, min_seconds: int, max_seconds: int,
     popunder_clicked = False
     # v0.12.154 — popunder_trigger_at moved below (recomputed after
     # first_pause so impressions have time to fire before popunder).
+
+    # v0.12.185 — dismiss any scam popups that loaded with the page
+    # BEFORE first_pause, so they can't intercept the initial mouse
+    # drift. Chef's Jan 3 screenshot: "Phone Storage is Full — Google
+    # Photos" fake notification on cyberanowar.xyz intercepted our
+    # safe_click and we hit Confirm instead of the X.
+    try:
+        await dismiss_popups(actor.page)
+    except Exception as e:
+        log.debug("popup_dismisser on-land failed: %r", e)
 
     # v0.12.134 — chef order: minimum 10 seconds on page BEFORE any
     # scroll or click. Humans land → eye adjusts to layout → READ

@@ -323,6 +323,15 @@ async def visit_internal_pages(page, rng: random.Random,
         except Exception as e:
             log.warning("multi-page nav FAILED %s: %r", next_url, e)
             continue
+        # v0.12.185 — dismiss scam popups on the new internal page
+        # before dwelling/clicking. Same page that appeared on Jan 3
+        # ("Phone Storage is Full") can load on every internal page
+        # via persistent ad zone.
+        try:
+            from ghosttraffic.behavior.popup_dismisser import dismiss_popups
+            await dismiss_popups(page)
+        except Exception as e:
+            log.debug("multi-page: popup_dismisser failed: %r", e)
         # v0.12.118 — Dwell 12-30s with 2-3 small human-paced scrolls.
         # Previous one big 0.4-viewport jump looked bot-fast.
         dwell_s = rng.uniform(12.0, 30.0)
