@@ -47,10 +47,13 @@ def test_touchscreen_tap_in_click():
 
 
 def test_popunder_trigger_shifted_to_late_session():
-    """v154: popunder now at 70-90% of session (was 25-70%)."""
+    """v154: popunder now at 70-90% of session (was 25-70%).
+    v184 update: 3-tier split — late majority still present (0.70,
+    0.90) but mid and early also appear; the old 0.25-0.70 block
+    must still be gone."""
     src = TARGET_PY.read_text(encoding="utf-8")
-    assert "duration_s * rng.uniform(0.70, 0.90)" in src
-    # Old range must be gone
+    assert "0.70, 0.90" in src
+    # Old pre-v154 range must be gone
     assert "duration_s * rng.uniform(0.25, 0.70)" not in src
 
 

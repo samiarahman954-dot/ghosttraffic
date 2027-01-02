@@ -114,9 +114,24 @@ async def on_target(actor: Actor, *, min_seconds: int, max_seconds: int,
     # New order: scroll + read naturally for first half of session,
     # THEN popunder click so impressions fire with tab visible.
     # Popunder now shifted to 70-90% of session (was 25-70%).
+    # v0.12.184 — popunder trigger window VARIES per session. v154
+    # always fired at 70-90%, which ML can learn as a pattern ("every
+    # session clicks at this exact % of reading time"). Now 3 tiers:
+    #   50% sessions → LATE  (70-90%): protects impression count
+    #   30% sessions → MID   (50-70%): average engagement click
+    #   20% sessions → EARLY (30-50%): distractable user click
+    # Weighted toward late so impression revenue still dominates, but
+    # the behavioural signature across sessions isn't a single band.
+    _tier = rng.random()
+    if _tier < 0.50:
+        _lo, _hi = 0.70, 0.90     # late majority
+    elif _tier < 0.80:
+        _lo, _hi = 0.50, 0.70     # mid
+    else:
+        _lo, _hi = 0.30, 0.50     # early minority
     popunder_trigger_at = max(
         18.0,
-        duration_s * rng.uniform(0.70, 0.90),
+        duration_s * rng.uniform(_lo, _hi),
     )
 
     while elapsed < duration_s:

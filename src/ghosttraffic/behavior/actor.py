@@ -424,9 +424,30 @@ class Actor:
     # --- tab close ---------------------------------------------------------
 
     async def close_tab_like_human(self) -> None:
-        """Random short pause then close the page. Browser context stays open
-        so the Controller's `storage_state` snapshot can still read cookies."""
-        await self.page.wait_for_timeout(self.rng.uniform(300, 1200))
+        """Pre-close idle pause, then close the page. Browser context
+        stays open so the Controller's `storage_state` snapshot can
+        still read cookies.
+
+        v0.12.184 — real users idle 5-15s before closing a tab
+        (finishing last paragraph, glancing at the URL bar, looking
+        away before Ctrl+W). Previous 300-1200ms pause was too fast
+        and made the session's exit signature match a bot that clicks
+        through to the end and instantly closes."""
+        # Two-phase idle: a reading-tail (3-8s) then a
+        # hand-to-keyboard lag (1-5s). Together: 4-13s.
+        tail = self.rng.uniform(3_000, 8_000)
+        lag = self.rng.uniform(1_000, 5_000)
+        # Cursor drifts slightly while reading tail (idle is a bot
+        # tell; frozen-cursor idle is a bigger one).
+        try:
+            vp = self.page.viewport_size or {"width": 1200, "height": 800}
+            x = int(vp["width"] * self.rng.uniform(0.35, 0.65))
+            y = int(vp["height"] * self.rng.uniform(0.35, 0.65))
+            await self.page.mouse.move(x, y, steps=self.rng.randint(4, 10))
+        except Exception:
+            pass
+        await self.page.wait_for_timeout(tail)
+        await self.page.wait_for_timeout(lag)
         try:
             await self.page.close(run_before_unload=True)
         except Exception:
