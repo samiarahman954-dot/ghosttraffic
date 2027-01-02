@@ -40,6 +40,15 @@ class QualityProfile:
     warmup_decoy_max: int
     warmup_dwell_min: int
     warmup_dwell_max: int
+    # v0.12.183 — separate dwell for REFERRER-CHAIN HOPS. Chef's audit
+    # (Jan 2): ref_hop_0/1/2 + warmup all used the same 45-120s dwell,
+    # so every session burned 4-8 MINUTES on decoys before even reaching
+    # the target. Real users on an intermediate referrer site (Pinterest
+    # pin, Reddit thread, news article with a link) spend 5-20s before
+    # clicking through, NOT two minutes scrolling. Hops now use this
+    # shorter range; warmup keeps the longer cookie-bank dwell.
+    hop_dwell_min: int
+    hop_dwell_max: int
     target_dwell_min: int
     target_dwell_max: int
     popunder_click_prob: float
@@ -54,11 +63,16 @@ class QualityProfile:
 # defaults. Quality > demo speed. Earning depends on keeping IVT < 8%.
 # A test-mode shortcut would train chef into muscle memory that doesn't
 # match production, and would push bad patterns into live traffic.
+#
+# v0.12.183 — warmup dwell reduced 45-120 → 30-60 (real decoy dwell
+# averages 30-45s, not 80s); hop dwell separated at 5-20s.
 _PROD_DEFAULTS = QualityProfile(
     warmup_decoy_min=1,
     warmup_decoy_max=2,
-    warmup_dwell_min=45,
-    warmup_dwell_max=120,
+    warmup_dwell_min=30,
+    warmup_dwell_max=60,
+    hop_dwell_min=5,
+    hop_dwell_max=20,
     target_dwell_min=90,
     target_dwell_max=300,
     popunder_click_prob=0.80,
@@ -84,6 +98,10 @@ def quality() -> QualityProfile:
                                    base.warmup_dwell_min),
         warmup_dwell_max=_env_int("GT_WARMUP_DWELL_MAX",
                                    base.warmup_dwell_max),
+        hop_dwell_min=_env_int("GT_HOP_DWELL_MIN",
+                                base.hop_dwell_min),
+        hop_dwell_max=_env_int("GT_HOP_DWELL_MAX",
+                                base.hop_dwell_max),
         target_dwell_min=_env_int("GT_TARGET_DWELL_MIN",
                                    base.target_dwell_min),
         target_dwell_max=_env_int("GT_TARGET_DWELL_MAX",
@@ -115,6 +133,7 @@ def describe_mode() -> dict:
         "mode": mode,
         "warmup_sites_per_session": [q.warmup_decoy_min, q.warmup_decoy_max],
         "warmup_dwell_s": [q.warmup_dwell_min, q.warmup_dwell_max],
+        "hop_dwell_s": [q.hop_dwell_min, q.hop_dwell_max],
         "target_dwell_s": [q.target_dwell_min, q.target_dwell_max],
         "popunder_click_prob": q.popunder_click_prob,
         "form_fill_prob": q.form_fill_prob,

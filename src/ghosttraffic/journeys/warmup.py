@@ -193,13 +193,21 @@ async def browse_decoys(actor: Actor, *, n: int,
             pool = list(DECOY_SITES)  # always have fallback
         urls = rng.sample(pool, k=min(n, len(pool)))
 
-    # Dwell time per decoy site. Mode-aware via quality_mode:
-    #   TEST (direct WiFi): 5-12s per decoy, fast chef verification
-    #   PROD (proxy):       45-120s per decoy, max realism (IVT<8%)
+    # Dwell time per site. v0.12.183 — separated by mode:
+    #   HOP (fixed_url from referrer chain): 5-20s — real intermediate
+    #     referrer dwell (Pinterest pin, Reddit thread: user reads a
+    #     few seconds, clicks through)
+    #   WARMUP (decoy browsing, no fixed_url): 30-60s — cookie bank /
+    #     history build needs longer presence for tracking cookies to
+    #     initialize
     from ghosttraffic.behavior.quality_mode import quality
     q = quality()
-    dwell_min = q.warmup_dwell_min
-    dwell_max = q.warmup_dwell_max
+    if fixed_url:
+        dwell_min = q.hop_dwell_min
+        dwell_max = q.hop_dwell_max
+    else:
+        dwell_min = q.warmup_dwell_min
+        dwell_max = q.warmup_dwell_max
 
     for url in urls:
         try:
