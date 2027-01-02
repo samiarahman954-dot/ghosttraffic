@@ -35,7 +35,7 @@ async def job_housekeep() -> None:
                             BrowserFamily.safari_ios,
                             BrowserFamily.firefox)
             q = s.query(Profile).filter(
-                Profile.browser_family.in_(non_chromium),
+                Profile.browser.in_(non_chromium),
                 Profile.state != ProfileState.retired,
             )
             retired_webkit = 0

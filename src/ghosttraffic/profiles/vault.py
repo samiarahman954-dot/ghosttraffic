@@ -144,10 +144,22 @@ class ProfileVault:
         if allow_nursery and state == ProfileState.active:
             allowed_states.append(ProfileState.nursery)
 
+        # v0.12.180 — HARD BAN on non-Chromium browser families at
+        # acquire time. v175's housekeep cron retires them lazily, but
+        # chef's Sentinel visit 2027-01-02 03:35 was a Safari profile
+        # (Bot 100 — "engine does not match" +50). Some path (a
+        # Safari profile created before v171, housekeep failing
+        # silently, nursery aging skipping them) was getting Safari
+        # profiles into workers anyway. Filter directly at acquire so
+        # it does not matter how Safari/Firefox got there: the session
+        # simply refuses to use them.
+        from ghosttraffic.db.models import BrowserFamily as _BF
+        _non_chromium = (_BF.safari, _BF.safari_ios, _BF.firefox)
         conds = [
             Profile.state.in_(allowed_states),
             or_(Profile.locked_until.is_(None), Profile.locked_until < now),
             or_(Profile.last_seen.is_(None), Profile.last_seen < rest_cutoff),
+            Profile.browser.notin_(_non_chromium),
         ]
         if country:
             conds.append(Profile.geo_country == country)
