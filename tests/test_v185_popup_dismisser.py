@@ -95,15 +95,17 @@ def test_dismisser_wired_into_multipage_after_nav():
 
 def test_dismisser_logs_which_strategy_used():
     """Chef's debug panel needs to see WHICH popup got dismissed
-    and how (close button vs hide) so repeat offenders can be
-    traced to a specific ad zone."""
+    and how (hide vs last-resort click) so repeat offenders can be
+    traced to a specific ad zone. v186 renamed strategies."""
     src = pathlib.Path(
         "src/ghosttraffic/behavior/popup_dismisser.py"
     ).read_text(encoding="utf-8")
     assert "log.info" in src
     assert "dismissed" in src
-    assert "close_button" in src
-    assert "hidden_no_close" in src
+    # v186 strategies
+    assert "hidden_ad_network" in src
+    assert "hidden_generic" in src
+    assert "close_button_last_resort" in src
 
 
 def test_dismisser_area_threshold_sensible():

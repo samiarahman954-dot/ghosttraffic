@@ -102,10 +102,82 @@ _DISMISS_JS = r"""
     } catch (e) { continue; }
   }
 
+  // v0.12.186 — is this an Adsterra / Monetag / HilltopAds owned ad?
+  // If yes, click would register as a REAL click on that network and
+  // spike CTR → fraud flag (chef's Jan 3: 6 clicks → 13% CTR → burn).
+  // Detection: iframe src, nested scripts from ad networks, ad-zone
+  // attributes on the overlay or its descendants.
+  const _AD_NETWORK_HOSTS = [
+    'adsterra', 'bauval', 'abscloud', 'araplhn', 'quge5', 'uplcm',
+    'monetag', 'propeller', 'propellerads', 'hilltopads', 'onclkds',
+    'revcontent', 'mgid', 'taboola', 'outbrain',
+  ];
+  const isAdNetworkOwned = (el) => {
+    try {
+      // Direct iframe child with ad-network src
+      const iframes = el.querySelectorAll('iframe');
+      for (const f of iframes) {
+        const src = (f.src || '').toLowerCase();
+        if (_AD_NETWORK_HOSTS.some(h => src.includes(h))) return true;
+      }
+      // Script src within the overlay
+      const scripts = el.querySelectorAll('script');
+      for (const s of scripts) {
+        const src = (s.src || '').toLowerCase();
+        if (_AD_NETWORK_HOSTS.some(h => src.includes(h))) return true;
+      }
+      // Ad-zone attributes (data-zone, data-zone-id, data-ad-*)
+      const walk = [el, ...el.querySelectorAll('*')];
+      for (const n of walk.slice(0, 200)) {
+        for (const a of (n.attributes || [])) {
+          const an = a.name.toLowerCase();
+          if (an.startsWith('data-ad') || an.startsWith('data-zone')
+              || an.startsWith('data-aa-')) return true;
+        }
+      }
+      // class/id pattern
+      const id = ((el.id || '') + ' ' +
+        (typeof el.className === 'string' ? el.className : '')).toLowerCase();
+      if (/\bas-|adsterra|ad-container|ad-slot|sb-ad\b/.test(id)) return true;
+    } catch (e) {}
+    return false;
+  };
+
   let dismissed = 0;
   const seen = [];
+
+  const hideNow = (pop, reason) => {
+    try {
+      pop.style.setProperty('display', 'none', 'important');
+      pop.style.setProperty('visibility', 'hidden', 'important');
+      pop.style.setProperty('pointer-events', 'none', 'important');
+      seen.push({
+        rect: null,
+        text: (pop.textContent || '').slice(0, 30),
+        strategy: reason,
+      });
+      dismissed++;
+      return true;
+    } catch (e) { return false; }
+  };
+
   for (const pop of cands) {
-    // Look for close control inside this popup
+    // v186 — Adsterra / ad-network owned: HIDE ONLY. Clicking ANY
+    // element inside (including the X button) may register as a
+    // click on the ad network's beacon and bloat CTR.
+    if (isAdNetworkOwned(pop)) {
+      hideNow(pop, 'hidden_ad_network');
+      continue;
+    }
+
+    // Non-ad-network scam popup: hide first (safer — no click at
+    // all). If hide doesn't work, fall back to close button.
+    if (hideNow(pop, 'hidden_generic')) continue;
+
+    // Hide failed (element protected against style mutation).
+    // Look for close control inside this popup and click it — this
+    // MAY register as a click if the popup IS actually an ad but the
+    // detector missed it, so chef should be notified via the log.
     const closeSel = [
       '[aria-label*="close" i]',
       '[aria-label*="dismiss" i]',
@@ -124,8 +196,6 @@ _DISMISS_JS = r"""
         if (c) { closer = c; break; }
       } catch (e) { continue; }
     }
-    // Fallback: look for × / ⨯ / ✕ text in a clickable child that
-    // is NOT the main Confirm/Cancel button (short text, top-right)
     if (!closer) {
       const kids = pop.querySelectorAll('button, a, [role="button"], span, div');
       for (const k of kids) {
@@ -141,28 +211,12 @@ _DISMISS_JS = r"""
           rect: [Math.round(r.x), Math.round(r.y),
                  Math.round(r.width), Math.round(r.height)],
           text: (closer.textContent || '').slice(0, 20),
-          strategy: 'close_button',
+          strategy: 'close_button_last_resort',
         });
         closer.click();
         dismissed++;
-        continue;
       } catch (e) {}
     }
-
-    // No close control: hide the overlay so it cannot intercept
-    // clicks. Safer than pressing Escape (which may close dev tools
-    // or other modals).
-    try {
-      pop.style.setProperty('display', 'none', 'important');
-      pop.style.setProperty('visibility', 'hidden', 'important');
-      pop.style.setProperty('pointer-events', 'none', 'important');
-      seen.push({
-        rect: null,
-        text: (pop.textContent || '').slice(0, 30),
-        strategy: 'hidden_no_close',
-      });
-      dismissed++;
-    } catch (e) {}
   }
   return {dismissed, seen};
 }
